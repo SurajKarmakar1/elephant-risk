@@ -1,0 +1,28 @@
+# ML pipeline dependencies — Python 3.14 (see Agent.md §1)
+# All versions verified available on PyPI for cp314 / py3-none (Dec 2026).
+# Pin discipline: bump deliberately, never silently substitute libraries.
+
+# Core data
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+
+# Geospatial
+geopandas==1.2.1
+shapely==2.2.0
+rasterio==1.5.2
+h3==4.5.1
+osmnx==2.2.0
+rasterstats==0.23.0
+scipy==1.18.1
+
+# Models
+scikit-learn==1.10.0
+lightgbm==4.7.0
+shap==0.54.1
+
+# Experiment tracking
+mlflow==3.18.1
+
+# Phase 6 only (experimental comparison model)
+tabpfn==10.3.0

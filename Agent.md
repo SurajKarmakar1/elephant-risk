@@ -192,6 +192,67 @@ model_versions(id PK, name, trained_at, metrics_json TEXT, artifact_path)
 All geometry is GeoJSON text in EPSG:4326. `/risk-map` reads rows and wraps
 `geom_geojson` into a FeatureCollection — no spatial operations in the DB layer.
 
+**`cell_features` (static per-cell features, written once by the ml pipeline):**
+```text
+cell_features(cell_id PK, dist_forest_km, dist_road_km, dist_rail_km,
+              dist_water_km, dist_settlement_km, elev_m, slope_deg, forest_frac,
+              centroid_utm_x, centroid_utm_y)
+model_versions(…, feature_order_json TEXT)   -- canonical feature order for inference
+```
+No geometry column: rows are keyed by H3 `cell_id`, looked up in Python (§3 rule 4).
+The backend `/predict` fallback reads this table and recomputes only
+`past_conflict_density` from `conflict_events` — this removes the duplicated
+feature-builder and keeps the backend from ever touching `data/external/` (§5).
+
+---
+
+### 4.5 Feature engineering specification
+
+**Sources** (all downloads clip to the study bbox FIRST, cache raw responses in
+`data/external/`, and record an acquisition date per layer — audit requirement; verify
+URLs at download time, do not hardcode unverified ones):
+- **OSM** via `osmnx.features_from_bbox` (Overpass API).
+- **Copernicus GLO-30 DEM** — public S3 bucket `copernicus-dem-30m`, 4 tiles:
+  N26E092, N26E093, N27E092, N27E093.
+- **ESA WorldCover 2021 v200 10 m** — class 10 (tree cover) drives `forest_frac`.
+
+**OSM tag table:**
+
+| Feature | Tags |
+|---|---|
+| road | `highway` ∈ {motorway, trunk, primary, secondary, tertiary, unclassified, residential, living_street} |
+| rail | `railway=rail` |
+| water | `waterway` ∈ {river, stream, canal} ∪ `natural=water` ∪ `landuse=reservoir` |
+| forest | `natural=wood` ∪ `landuse=forest` |
+| settlement | `place` ∈ {city, town, village, hamlet} (points) ∪ `landuse=residential` (polygons) |
+
+**Algorithms** (all math in EPSG:32646 per §3 rule 1 — never in degrees):
+- Hex centroid computed in UTM 46N; distances to nearest feature via Shapely 2
+  `STRtree.nearest`, stored in **km**.
+- Empty layer → drop the column and log it. **Never emit NaN** in required columns.
+- `elev_m` / `slope_deg` via zonal statistics (`rasterstats`); slope computed on the
+  DEM reprojected to UTM using the **Horn method**; reproject vectors into the raster's
+  CRS before zonal stats.
+- `forest_frac` = share of WorldCover class-10 pixels per hex (v1.1). If OSM forest
+  coverage is sparse, fallback: `scipy.ndimage.distance_transform_edt` on the
+  WorldCover tree-cover mask. NDVI stays a v2 feature.
+- `past_conflict_density`: `scipy.spatial.cKDTree` over adjudicated events in UTM
+  coords, radius 10 km, events with year **STRICTLY <** target year (§3 rule 3);
+  dedup mode taken from `config.py`; year 2004 = zeros by definition. Document feature
+  staleness across the 2011–2018 gap.
+- Static features are computed **once per cell** and replicated across the 12 observed
+  years; only `past_conflict_density` and `year` vary per year. Features are built for
+  **all** bbox cells, not just cells with conflicts.
+
+**Optional v1.1:** `dist_protected_area_km` from the Kaziranga NP OSM relation
+(`boundary=protected_area` / `leisure=nature_reserve`) — park edge is likely the
+strongest single predictor, and Kaziranga is grassland-dominated, so OSM "forest" alone
+under-represents elephant habitat.
+
+**Limitation (must appear in README):** covariates are a current (2026) snapshot;
+maps for historical years are hindcasts under today's landscape, not reconstructed
+past environments.
+
 ---
 
 ## 5. API Contract (build exactly these first)
@@ -208,9 +269,13 @@ All geometry is GeoJSON text in EPSG:4326. `/risk-map` reads rows and wraps
 
 CORS: allow `http://localhost:3000`. Errors: JSON `{detail}` with proper status codes.
 `/predict` resolves the containing cell via `h3.latlng_to_cell(lat, lon, RES)` in pure
-Python, then looks up the precomputed row; if absent, computes features on the fly
-using a small pure feature-builder function duplicated into backend services (do NOT
-cross-import the ml package).
+Python, then looks up the precomputed row; if absent, it reads static features from the
+`cell_features` table and recomputes ONLY `past_conflict_density` from
+`conflict_events` (events with year < requested year, same algorithm as
+`ml/src/features.py`, reimplemented as a small pure function in backend services — do
+NOT cross-import the ml package and do NOT read `data/external/`). Canonical feature
+order comes from `model_versions.feature_order_json`, so fallback features are built in
+exactly the training order.
 
 ---
 
@@ -229,14 +294,19 @@ loads from `.env`.
 
 ### Phase 1 — Grid & Features
 Tasks: `ingest.py` (canonical rename + adjudication log), `grid.py` (H3 polyfill of
-study bbox), `features.py` (download/prepare OSM layers + DEM into `data/external/`,
-clip to bbox FIRST, cache; compute distances in UTM 46N, write `features.parquet`),
-`labels.py` (presence–background per §4), `split.py` (coarse H3 res-4 spatial blocks +
-temporal split: train 2004–2010 + 2019–2021, validate 2022, final test 2023 — final
-test untouched until model decisions are frozen).
-**Done when:** `features.parquet` exists with labels, no NaNs in required columns,
-leakage audit passes (no future-year info in any feature), and a quick map plot of the
-grid colored by label looks sane.
+study bbox), `features.py` (download/prepare OSM + DEM + WorldCover layers into
+`data/external/` per §4.5, clip to bbox FIRST, cache with acquisition dates; compute
+distances in UTM 46N, write `features.parquet`, and persist static per-cell features to
+the `cell_features` table), `labels.py` (presence–background per §4), `split.py`
+(coarse H3 res-4 spatial blocks + temporal split: train 2004–2010 + 2019–2021,
+validate 2022, final test 2023 — final test untouched until model decisions are frozen).
+**Done when:** `features.parquet` exists with labels; distance sanity check passes
+(0 ≤ every `dist_*` ≤ bbox diagonal, computed in UTM); no NaNs in required columns
+(empty layers dropped + logged instead); leakage pytest passes — recomputing
+`past_conflict_density` with future events excluded must exactly match the stored
+column; visual spot-check of 3 known conflict points (including the max-repeat location
+26.847492, 92.746609) shows correct distances; and a quick map plot of the grid colored
+by label looks sane.
 
 ### Phase 2 — Baseline Model (+ naive hotspots baseline)
 Tasks: `train_lgbm.py` (MLflow logging incl. dedup mode + split definition, early
@@ -251,7 +321,8 @@ baseline numbers.
 
 ### Phase 3 — Prediction Pipeline
 Tasks: `predict.py` (score full grid for each observed year → GeoJSON + upsert into
-`risk_cells`; register row in `model_versions`; create tables/indexes if missing),
+`risk_cells`; register row in `model_versions` including `feature_order_json` — the
+canonical training feature order; create tables/indexes if missing),
 `explain.py` (SHAP TreeExplainer, per-cell top-3 factors persisted).
 **Done when:** GeoJSON files exist per year, DB rows loaded, spot-check of 3 known
 conflict locations shows elevated risk, `boundary` property present on every feature.
@@ -266,14 +337,30 @@ Swagger docs at `/docs` show correct schemas.
 
 ### Phase 5 — Frontend Dashboard
 Tasks: build inside the existing `frontend_hec` (read `node_modules/next/dist/docs/`
-first — Next 16 conventions differ): pages `/` (stats cards + links), `/map` (MapLibre
-base map + H3 fill layer colored by risk_level, conflict point toggle, year filter,
-click hex → CellDetailPanel showing score + top factors from `/explain`), `/hotspots`
-(table from `/hotspots`), `/insights` (until Phase 6 lands), plus a visible
+first — Next 16 conventions differ): pages `/` (stats cards + links), `/map`,
+`/hotspots` (table from `/hotspots`), `/insights` (until Phase 6 lands), plus a visible
 "relative priority, not a calibrated probability / not a live elephant location"
 disclaimer.
+
+**`/map` specification:**
+- Basemap: **OpenFreeMap style** (no API key). Offline fallback = plain background
+  color; risk/conflict layers must still render without network.
+- Risk layer: GeoJSON source fed from `GET /risk-map`; **fill layer** with
+  `'fill-color'` = `match` on `risk_level` using the values from `riskColors.ts`,
+  `fill-opacity ≈ 0.5`; a separate **line layer** for hex outlines.
+- Click on the fill layer → read `feature.properties.cell_id` → open CellDetailPanel
+  (score + top factors from `GET /explain`).
+- Year filter → `source.setData()` with the newly fetched FeatureCollection (no map
+  rebuild, no layer re-add).
+- Conflicts: toggleable **circle layer** sourced from `GET /conflicts`.
+- The map component is a **client component**; `maplibre-gl` is imported client-side
+  only, per the Next 16 docs rule above.
+- `h3.cell_to_boundary` returns `(lat, lng)` pairs — swap to `(lng, lat)` and close the
+  ring (first coordinate repeated at the end) before feeding MapLibre.
+
 **Done when:** map renders real predictions, clicking a hexagon shows its explanation,
-year filter re-fetches correctly, no console errors.
+year filter re-fetches and updates via `setData()`, conflict toggle works, layers render
+against the plain-background offline fallback, and no console errors.
 
 ### Phase 6 — Spatial Diagnostics, TabPFN Comparison & Insights
 Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit
@@ -304,6 +391,16 @@ the SQLite file is regenerated by `predict.py`).
 - [ ] All geometry in EPSG:4326; all distances computed in UTM 46N
 - [ ] No geometry filtering in SQL; cell lookups via H3 in Python only
 - [ ] No future-year information in any feature (leakage audit)
+- [ ] Leakage pytest: recomputing `past_conflict_density` with future events excluded
+      exactly matches the stored column
+- [ ] Distance sanity: every `dist_*` within [0, bbox diagonal]; empty OSM layers
+      dropped + logged, never NaN
+- [ ] Visual spot-check of 3 known conflict points (incl. 26.847492, 92.746609) passes
+      in Phase 1
+- [ ] `/predict` fallback produces identical features to the pipeline for the same
+      cell-year (parity test; order from `model_versions.feature_order_json`)
+- [ ] Every `data/external/` layer has a recorded acquisition date; URLs verified at
+      download time
 - [ ] Evaluation uses spatial blocks AND a held-out year — never a random split
 - [ ] Dedup mode + split definition recorded with every MLflow run
 - [ ] Background cells never described as verified negatives, in code or UI
