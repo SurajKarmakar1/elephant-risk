@@ -114,31 +114,53 @@ date per layer, verify URLs at download time (do not trust unverified links).
       Why not Kaziranga NP alone: centroid (26.8114, 92.7201) is west of the
       park (starts ~lon 93.0) — a park polygon would clip western points
 
-[ ] (2) OSM LAYERS via osmnx.features_from_bbox (Overpass API) .... no API key
-      Tags to pull (Agent.md §4.5 tag table):
-        road       : highway in {motorway,trunk,primary,secondary,tertiary,
-                                 unclassified,residential,living_street}
-        rail       : railway=rail
-        water      : waterway in {river,stream,canal} + natural=water
-                                 + landuse=reservoir
-        forest     : natural=wood + landuse=forest
-        settlement : place in {city,town,village,hamlet} (points)
-                                 UNION landuse=residential (polygons)
-        [optional v1.1] protected area: Kaziranga NP relation
-                                 (boundary=protected_area / leisure=nature_reserve)
-      Dest:    data/external/osm/  (cached raw Overpass responses + date stamp)
+[x] (2) OSM LAYERS via osmnx.features_from_bbox (Overpass API) .... DONE 2026-12-12
+      5/5 layers via Overpass API (osmnx 2.2.0, overpass-api.de, NO API key,
+      ODbL; ~100 min total on a congested public server, 1 retry needed):
+        road       12285 features (12284 LineString + 1 Point)  22.7 MB
+        rail         340 features (LineString)                   0.3 MB
+        water       2780 features (2429 Polygon, 350 Line, 1 Multi) 8.7 MB
+        forest      1665 features (1663 Polygon, 1 Point, 1 Line) 4.2 MB
+        settlement   680 features (353 Point, 326 Polygon, 1 Multi)
+      Dest: data/external/osm/<layer>.geojson (EPSG:4326) + acquisition.json
+      Query bbox (left,bottom,right,top): 92.3228894, 25.9625206,
+        93.7890887, 27.05 — union of STUDY_BBOX and boundary envelope
+        (superset, so Phase 1 can grid either extent)
+      Tags exactly per §4.5 tag table; raw Overpass responses cached in
+        data/external/osm/raw/ (osmnx hash-named, 50+ files, reusable)
+      water attempt 1 timed out (180 s read), attempt 2 succeeded —
+        retry/backoff logic verified in production
+      Final step bug fixed 2026-12-12: ox.settings.overpass_endpoint does
+        not exist in osmnx 2.2.0 -> ox.settings.overpass_url (manifest only;
+        layer files were already written; idempotent re-run skipped all
+        queries and just wrote acquisition.json)
+      Re-run: python ml/src/fetch_osm.py [--refetch]
+      Why: dist_{road,rail,water,forest,settlement}_km per §4.5
 
-[ ] (3) COPERNICUS GLO-30 DEM .............................. public, no key
-      Bucket:  s3://copernicus-dem-30m   (AWS Open Data — verify URL at download)
-      Tiles:   N26E092, N26E093, N27E092, N27E093   (exactly 4 tiles)
-      Why:     elev_m + slope_deg (Horn method, DEM reprojected to EPSG:32646)
-      Dest:    data/external/dem/
+[x] (3) COPERNICUS GLO-30 DEM .............................. DONE 2026-12-12
+      4/4 tiles via HTTPS from s3://copernicus-dem-30m (AWS Open Data, no key):
+      N26E092 43.7 MB, N26E093 44.4 MB, N27E092 42.8 MB, N27E093 44.6 MB
+      (175 MB total), saved short as data/external/dem/<tile>.tif
+      URL verified AT DOWNLOAD TIME (§4.5 rule): object keys are
+      Copernicus_DSM_COG_10_<Nxx>_00_<Exx>_00_DEM/Copernicus_DSM_COG_10_..._DEM.tif
+      — the blog-style <tile>/<tile>.tif pattern 404s; caught by verify step
+      rasterio checks: each 3600x3600, EPSG:4326, 1 arc-second
+      acquisition.json: URLs, sizes, raster checks, date (audit §4.5)
+      Re-run: python ml/src/fetch_dem.py [--refetch]
+      Why: elev_m + slope_deg (Horn method); Phase 1 reprojects to EPSG:32646
 
-[ ] (4) ESA WORLDCOVER 2021 v200 10 m ........................ public, no key
-      Product: ESA WorldCover 2021, version 200, 10 m resolution
-      Why:     forest_frac = share of class 10 (tree cover) pixels per hex
-      Note:    official URL must be verified at download time (§4.5 rule)
-      Dest:    data/external/worldcover/
+[x] (4) ESA WORLDCOVER 2021 v200 10 m ....................... DONE 2026-12-12
+      4/4 tiles via HTTPS from s3://esa-worldcover (public AWS Open Data,
+      eu-central-1, no login): N24E090 98.8 MB, N24E093 55.4 MB,
+      N27E090 84.8 MB, N27E093 79.1 MB (318 MB total), saved short as
+      data/external/worldcover/<tile>.tif
+      Tiles are 3°×3° aligned to multiples of 3 — the bbox crosses lat 27 and
+      lon 93, so exactly these 4 are needed; bucket listing checked live at
+      download time (§4.5 rule); license CC BY 4.0 (ESA/TU Wien VITO)
+      rasterio checks: each 36000x36000, EPSG:4326
+      acquisition.json: URLs, sizes, raster checks, date (audit §4.5)
+      Re-run: python ml/src/fetch_worldcover.py [--refetch]
+      Why: forest_frac = share of class 10 (tree cover) pixels per hex
 
 [~] (5) LATER / v2 ONLY — not needed for v1:
       NDVI, rainfall, cropland proximity, population density, incident
@@ -171,19 +193,24 @@ SECTION 5 — GENERATED BY OUR PIPELINE (never downloaded)
 [G] frontend_hec/public/local-basestyle.json ... minimal MapLibre style (spec v8,
                                    single background layer) — written in Phase 5,
                                    not downloaded
-[G] run_backend.ps1 / run_frontend.ps1 ... written in Phase 7
+[G] run_backend.ps1 / run_frontend.ps1 ... ALREADY WRITTEN (Section 2,
+                                    2026-12-12); Phase 7 only verifies them
 
 ================================================================================
 SECTION 6 — NETWORK ACCESS NEEDED (one-time unless noted)
 ================================================================================
 - pip install / npm install .................. DONE 2026-12-12 (see Section 1);
                                                rerun only on dependency change
-- Nominatim (OSM geocoding, study boundary) .. DONE 2026-12-12, 4 queries
+- Nominatim (OSM geocoding, study boundary) .. DONE 2026-12-12, 7 queries
                                                (3 search + 4 reverse), cached;
                                                no key, 1 req/s respected
-- Overpass API (OSM queries) ................. Phase 1, then cached locally
-- AWS S3 copernicus-dem-30m .................. Phase 1, 4 tiles, then cached
-- ESA WorldCover download .................... Phase 1, then cached
+- Overpass API (OSM queries) ................. DONE 2026-12-12, 5 layer
+                                               queries (1 retry on water),
+                                               all responses cached locally
+- AWS S3 copernicus-dem-30m .................. DONE 2026-12-12, 4 tiles,
+                                               then cached locally
+- ESA WorldCover download .................... DONE 2026-12-12, 4 tiles,
+                                               then cached locally
 - OpenFreeMap basemap style URL .............. Phase 5 runtime in browser
                                                (VERIFY URL at implementation time;
                                                offline fallback = bundled local style)
@@ -210,7 +237,13 @@ python ml/src/config.py                -> summary prints, .env loaded,
 python ml/src/gen_risk_colors.py --check -> OK, mirror matches ........ PASS
 pytest backend/tests/test_risk_colors_contract.py -> 2 passed ......... PASS
 python ml/src/fetch_boundary.py        -> coverage 5096/5096 = 100% ... PASS
-Test-Path data/external/dem            -> True (after downloads) .... NOT RUN YET
+python ml/src/fetch_dem.py             -> 4/4 tiles, all verified .... PASS
+python ml/src/fetch_worldcover.py      -> 4/4 tiles, all verified .... PASS
+python ml/src/fetch_osm.py             -> 5/5 layers, failures=[] ... PASS
+                                         (idempotent re-run: all cached)
+Test-Path data/external/{dem,worldcover,osm} -> True (all 3) ......... PASS
+                                         (files: 4+4 tif, 5 geojson,
+                                          acquisition.json x3)
 git status                             -> .env never listed; caches
                                          (__pycache__/.pytest_cache)
                                          gitignored ................... PASS
@@ -229,6 +262,10 @@ OPEN GAPS SUMMARY (must close before the phases that need them)
     riskColors.ts + contract test) .......................... CLOSED 2026-12-12
 [x] study boundary (Phase 0 gate) .......................... CLOSED 2026-12-12:
     Nagaon+Sonitpur+Biswanath union, 100% cleaned-point coverage
-[ ] data downloads (2)-(4): OSM layers, Copernicus DEM,
-    ESA WorldCover (Phase 1)
+[x] data download (3) Copernicus DEM ...................... CLOSED 2026-12-12
+[x] data download (4) ESA WorldCover ...................... CLOSED 2026-12-12
+[x] data download (2) OSM layers ........................ CLOSED 2026-12-12:
+    5/5 layers (road 12285, rail 340, water 2780, forest 1665,
+    settlement 680), zero failures, all raw responses cached
+    === SECTION 3 COMPLETE — ALL DOWNLOADS DONE; Phase 1 unblocked ===
 ================================================================================
