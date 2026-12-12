@@ -18,70 +18,101 @@ SECTION 1 — SOFTWARE / TOOLING
 [x] pandas 3.1.2 + pypdf 7.3.1 .............................. installed 2026-12-12
                                                              (pypdf only used to read
                                                              the capstone PDFs)
-[ ] pip install -r ml/requirements.txt ...................... ML pipeline deps:
-      numpy==2.5.5, pandas==3.1.2, pyarrow==26.0.1,
+[x] pip install -r ml/requirements.txt ...................... installed + import-
+      verified 2026-12-12: numpy==2.5.5, pandas==3.1.2, pyarrow==26.0.1,
       geopandas==1.2.1, shapely==2.2.0, rasterio==1.5.2,
       h3==4.5.1, osmnx==2.2.0, rasterstats==0.23.0,
       scipy==1.18.1, scikit-learn==1.10.0, lightgbm==4.7.0,
-      shap==0.54.1, mlflow==3.18.1, tabpfn==10.3.0
-      (all pins verified available for cp314/py3 on PyPI, Dec 2026)
-[ ] pip install -r backend/requirements.txt .................. FastAPI backend deps:
-      fastapi==0.168.0, uvicorn==0.56.0, pydantic==2.14.4,
+      shap==0.54.1, mlflow==3.18.1,
+      matplotlib==3.11.2, pytest==9.2.0, python-dotenv==1.2.4 (config loader)
+      (tabpfn removed from this list 2026-12-12 — see removal note below)
+[x] pip install -r backend/requirements.txt .................. installed + import-
+      verified 2026-12-12: fastapi==0.168.0, uvicorn==0.56.0, pydantic==2.14.4,
       pydantic-settings==2.16.4, python-dotenv==1.2.4,
       sqlalchemy==2.1.10, h3==4.5.1, lightgbm==4.7.0,
-      scipy==1.18.1
+      scipy==1.18.1, pytest==9.2.0
       NOTE: NO pyproj by design — backend never projects coords (§5)
-[!] GAP: pytest ............................................. needed for Phase 1/4
-      tests (§7 checklist) — NOT in either requirements.txt.
-      Action: add pytest to ml/requirements.txt + backend/requirements.txt
-[!] GAP: matplotlib ......................................... needed for Phase 1
-      grid/label plot ("Done when" item) — NOT in ml/requirements.txt.
-      Action: add matplotlib to ml/requirements.txt
-[~] torch (cp314-win wheel) + TabPFN pretrained weights ...... Phase 6 only;
-      large download fetched on first TabPFN run
+[x] GAP: pytest ............................................. CLOSED 2026-12-12:
+      pytest==9.2.0 added to ml/requirements.txt + backend/requirements.txt,
+      installed, `import pytest` OK
+[x] GAP: matplotlib ......................................... CLOSED 2026-12-12:
+      matplotlib==3.11.2 added to ml/requirements.txt, installed,
+      `import matplotlib` OK
+[x] tabpfn + torch stack ................................. REMOVED 2026-12-12:
+      Decision: TabPFN dropped from scope — LightGBM is the only model
+      (Agent.md §1 stack + Phase 6 updated; ml/requirements.txt cleaned).
+      Uninstalled: tabpfn, torch, einops, safetensors, huggingface-hub,
+      hf-xet, skrub (only tabpfn's dependency chain needed these).
+      KEPT on purpose (required by other packages): filelock (setuptools),
+      fsspec (pandas/rasterio), httpx2 + truststore (fastapi/starlette),
+      mpmath (scipy), sympy (fonttools/networkx), pydot (networkx/osmnx).
+      The old tabpfn vs scikit-learn 1.10.0 ImportError is moot (gone).
+      Post-removal verified: `pip check` clean, full import smoke test OK.
 [x] Node.js + npm ............................................ installed
 [x] frontend_hec node_modules ................................ installed
       (next 16.4.6, react 19.3.0, tailwindcss 4.3.3, typescript 5)
-[!] GAP: maplibre-gl ......................................... required by §1 stack
-      and /map spec (Phase 5) — NOT in frontend_hec/package.json
-      Action: npm install maplibre-gl
-[!] GAP: recharts ............................................ required by §1 stack
-      and /insights charts (Phase 6) — NOT in frontend_hec/package.json
-      Action: npm install recharts
+[x] GAP: maplibre-gl ......................................... CLOSED 2026-12-12:
+      npm install maplibre-gl -> maplibre-gl@6.22.0 (npm ls verified)
+[x] GAP: recharts ............................................ CLOSED 2026-12-12:
+      npm install recharts -> recharts@3.11.3 (npm ls verified)
 
 ================================================================================
 SECTION 2 — CONFIG / SCAFFOLD SETUP (create, do not download)
 ================================================================================
 [x] .env.example ............................................ committed (root)
-[ ] copy .env.example -> .env ............................... local-only, gitignored
-      verify: bbox, ELEPHANT_DB_PATH, UTM_EPSG=32646, H3_RESOLUTION=8,
-      RANDOM_SEED, DEDUP_MODE=deduped, risk thresholds
+[x] copy .env.example -> .env ............................... DONE 2026-12-12:
+      local-only, gitignored (verified: `git check-ignore .env` matches,
+      `git status` never lists it). Values verified via `python ml/src/config.py`
+      smoke test: bbox 26.23/27.05/92.38/93.42, ELEPHANT_DB_PATH,
+      UTM_EPSG=32646, H3_RESOLUTION=8, RANDOM_SEED=42, DEDUP_MODE=deduped,
+      thresholds 0.25/0.50/0.75
 [x] .gitignore covers .env, data/, mlruns/, node_modules, .next
-[ ] folder tree: data/{raw, external, processed, predictions},
-                 ml/{notebooks, src, models, mlruns},
-                 backend/{app, models, schemas, routers, services, tests}
-[ ] ml/src/config.py ........................................ single source of truth:
-      paths, provisional bbox, UTM 46N, H3 res, seed, thresholds, dedup mode
-[ ] run_backend.ps1 / run_frontend.ps1 ...................... PowerShell (no .sh)
-[ ] frontend_hec/lib/riskColors.ts ......................... generated from config
-      thresholds OR guarded by contract test so they cannot drift (§4/§7)
+      + added 2026-12-12: __pycache__/, *.pyc, .pytest_cache/
+[x] folder tree ............................................. DONE 2026-12-12:
+      data/{raw, external/{boundary,osm,dem,worldcover}, processed, predictions}
+      (data/ gitignored — local only), ml/{notebooks, src, models, mlruns},
+      backend/{app, models, schemas, routers, services, tests},
+      frontend_hec/lib — .gitkeep in tracked empty dirs
+[x] ml/src/config.py ........................................ DONE 2026-12-12:
+      single source of truth — paths (resolved vs repo root), provisional
+      StudyBBox + BOUNDARY_SOURCE, UTM 46N, H3 res, seed, dedup mode
+      (validated), thresholds + risk_level(); loads repo-root .env via
+      python-dotenv==1.2.4 (added to ml/requirements.txt); validates on
+      import and fails fast on bad bbox/thresholds/dedup mode
+[x] run_backend.ps1 / run_frontend.ps1 ...................... DONE 2026-12-12:
+      PowerShell (no .sh); both load the repo-root .env (host/port not
+      hardcoded, §3 rule 9); run_backend targets uvicorn app.main:app
+      (app module arrives in Phase 4)
+[x] frontend_hec/lib/riskColors.ts ......................... DONE 2026-12-12:
+      GENERATED from config thresholds by ml/src/gen_risk_colors.py
+      (levels, thresholds, palette, scoreToLevel(), MapLibre fill match);
+      drift guard = `gen_risk_colors.py --check` + contract test
+      backend/tests/test_risk_colors_contract.py (2 pytest cases PASS;
+      test shells out to --check — no ml↔backend cross-import, §2 rule)
 
 ================================================================================
 SECTION 3 — DATA DOWNLOADS -> data/external/ (§4.5 + Phase 0)
 All downloads: clip to study bbox FIRST, cache raw responses, record acquisition
 date per layer, verify URLs at download time (do not trust unverified links).
 ================================================================================
-[ ] (1) STUDY BOUNDARY  *** CRITICAL MISSING INPUT ***
-      Why:   defines grid extent; without it everything uses the provisional bbox
-             (cleaned extent + ~0.05 deg) tagged boundary="provisional_bbox"
-      Note:  a park polygon ALONE cannot cover the bbox — data centroid
-             (26.8114, 92.7201) lies well west of Kaziranga NP (starts ~lon 93.0)
-      Acquire ONE of:
-        a) Kaziranga NP polygon + 10-15 km buffer  (OSM relation or GADM)
-        b) Nagaon + Sonitpur district union        (OSM / GADM)
-      Sources: https://www.openstreetmap.org (Overpass)
-               https://gadm.org  (GADM admin boundaries)
-      Dest:    data/external/boundary/
+[x] (1) STUDY BOUNDARY ...................................... DONE 2026-12-12
+      Decision: option (b) district union — acquired via OpenStreetMap
+      Nominatim (NO API key; ODbL; raw responses cached +1.1s spacing)
+      PLUS Biswanath district: split FROM Sonitpur in 2016 (mid data-window);
+      first run gave 99.92% (4 points outside) — reverse-geocoded all 4,
+      every one landed in Biswanath, so the union was extended (old Sonitpur
+      territory) instead of buffering or dropping points.
+      Files (data/external/boundary/):
+        study_boundary.geojson ......... EPSG:4326 polygon, the boundary
+        acquisition.json .............. source, date, license, coverage (audit §4.5)
+        raw_nominatim_{nagaon,sonitpur,biswanath}.geojson ... cached raw
+      Coverage gate: 5096/5096 cleaned points inside = 100.00% — PASSED
+      Config: BOUNDARY_SOURCE=nagaon_sonitpur_biswanath_union + BOUNDARY_PATH
+              set in .env AND .env.example; config.py validates the file
+              exists when BOUNDARY_SOURCE != provisional_bbox (fail fast)
+      Re-run: python ml/src/fetch_boundary.py [--refetch]
+      Why not Kaziranga NP alone: centroid (26.8114, 92.7201) is west of the
+      park (starts ~lon 93.0) — a park polygon would clip western points
 
 [ ] (2) OSM LAYERS via osmnx.features_from_bbox (Overpass API) .... no API key
       Tags to pull (Agent.md §4.5 tag table):
@@ -145,33 +176,59 @@ SECTION 5 — GENERATED BY OUR PIPELINE (never downloaded)
 ================================================================================
 SECTION 6 — NETWORK ACCESS NEEDED (one-time unless noted)
 ================================================================================
-- pip install / npm install .................. once (or on dependency change)
+- pip install / npm install .................. DONE 2026-12-12 (see Section 1);
+                                               rerun only on dependency change
+- Nominatim (OSM geocoding, study boundary) .. DONE 2026-12-12, 4 queries
+                                               (3 search + 4 reverse), cached;
+                                               no key, 1 req/s respected
 - Overpass API (OSM queries) ................. Phase 1, then cached locally
 - AWS S3 copernicus-dem-30m .................. Phase 1, 4 tiles, then cached
 - ESA WorldCover download .................... Phase 1, then cached
 - OpenFreeMap basemap style URL .............. Phase 5 runtime in browser
                                                (VERIFY URL at implementation time;
                                                offline fallback = bundled local style)
-- TabPFN weights + torch ..................... Phase 6 only, first run
+- TabPFN weights + torch ..................... REMOVED 2026-12-12 — TabPFN
+                                               dropped from scope; nothing to fetch
 NO API KEYS REQUIRED FOR ANYTHING.
 
 ================================================================================
-SECTION 7 — QUICK VERIFY COMMANDS
+SECTION 7 — QUICK VERIFY COMMANDS  (all run 2026-12-12 — PASS except noted)
 ================================================================================
-python --version                       -> 3.14.x
+python --version                       -> 3.14.x ...................... PASS
 pip show lightgbm geopandas h3 osmnx rasterstats scipy
+                                         all present at pinned versions ... PASS
+pip show pytest matplotlib             -> 9.2.0 / 3.11.2 .............. PASS
+import smoke test (geopandas, rasterio, osmnx, h3, lightgbm, sklearn, shap,
+  mlflow, matplotlib, pytest, fastapi, uvicorn, sqlalchemy, pydantic_settings)
+                                         ALL IMPORTS OK ................. PASS
+pip freeze | tabpfn/torch/huggingface  -> none present (removed) ...... PASS
 npm ls maplibre-gl recharts --prefix frontend_hec
-Test-Path .env                         -> True (after copy)
-Test-Path data/external/dem            -> True (after downloads)
-git status                             -> clean; .env never listed
+                                         6.22.0 / 3.11.3 ............... PASS
+Test-Path .env                         -> True ....................... PASS
+python ml/src/config.py                -> summary prints, .env loaded,
+                                         BOUNDARY_PATH exists ......... PASS
+python ml/src/gen_risk_colors.py --check -> OK, mirror matches ........ PASS
+pytest backend/tests/test_risk_colors_contract.py -> 2 passed ......... PASS
+python ml/src/fetch_boundary.py        -> coverage 5096/5096 = 100% ... PASS
+Test-Path data/external/dem            -> True (after downloads) .... NOT RUN YET
+git status                             -> .env never listed; caches
+                                         (__pycache__/.pytest_cache)
+                                         gitignored ................... PASS
 
 ================================================================================
 OPEN GAPS SUMMARY (must close before the phases that need them)
 ================================================================================
-[!] ml/requirements.txt   += pytest, matplotlib
-[!] backend/requirements.txt += pytest
-[!] frontend_hec          += npm install maplibre-gl recharts
-[ ] pip install -r ml/requirements.txt  and  -r backend/requirements.txt
-[ ] copy .env.example -> .env
-[ ] data downloads (1)-(4), boundary first (Phase 0 gate)
+[x] ml/requirements.txt   += pytest, matplotlib .............. CLOSED 2026-12-12
+[x] backend/requirements.txt += pytest ....................... CLOSED 2026-12-12
+[x] frontend_hec          += npm install maplibre-gl recharts  CLOSED 2026-12-12
+[x] pip install -r ml/requirements.txt  and  -r backend/requirements.txt
+                                                             CLOSED 2026-12-12
+[x] tabpfn/torch removal ................................. CLOSED 2026-12-12
+[x] copy .env.example -> .env .............................. CLOSED 2026-12-12
+[x] Section 2 scaffold (tree, config.py, ps1 scripts,
+    riskColors.ts + contract test) .......................... CLOSED 2026-12-12
+[x] study boundary (Phase 0 gate) .......................... CLOSED 2026-12-12:
+    Nagaon+Sonitpur+Biswanath union, 100% cleaned-point coverage
+[ ] data downloads (2)-(4): OSM layers, Copernicus DEM,
+    ESA WorldCover (Phase 1)
 ================================================================================

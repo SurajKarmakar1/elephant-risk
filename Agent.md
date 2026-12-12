@@ -25,7 +25,7 @@ a web dashboard, runnable fully locally (no hosting, no Docker).
 **Runtime:** Python **3.14** (system interpreter — replaces the old 3.11 spec).
 Verified on PyPI (Dec 2026): fastapi/uvicorn/geopandas/mlflow ship pure-Python wheels;
 sqlalchemy, rasterio, h3, shap, pyarrow, scikit-learn ship cp314 wheels; lightgbm 4.7
-ships `py3-none-win_amd64`; torch 2.15 ships cp314-win → TabPFN is viable. If any
+ships `py3-none-win_amd64`. If any
 dependency fails to install on 3.14, pin the newest working version and record it in
 `ml/requirements.txt` — do not silently swap libraries.
 
@@ -34,7 +34,8 @@ dependency fails to install on 3.14, pin the newest working version and record i
 - SQLite (Python stdlib driver) + SQLAlchemy; geometry stored as GeoJSON text (EPSG:4326)
 - GeoPandas, Rasterio, H3 v4 (default resolution **8**, ≈0.74 km² hex — closest H3 level
   to the audit's 1 km² target; hex ≠ square, so this deviation is documented in README)
-- LightGBM (core model), TabPFN (experimental comparison model)
+- LightGBM (core model) — the ONLY model; the TabPFN comparison model was
+  dropped from scope on 2026-12-12 (uninstalled; do not re-add)
 - SHAP (explainability), MLflow (tracking)
 - Next.js 16 + TypeScript + TailwindCSS 4, MapLibre GL JS, Recharts
 
@@ -392,16 +393,14 @@ disclaimer.
 year filter re-fetches and updates via `setData()`, conflict toggle works, layers render
 against the bundled local-style offline fallback, and no console errors.
 
-### Phase 6 — Spatial Diagnostics, TabPFN Comparison & Insights
+### Phase 6 — Spatial Diagnostics & Insights
 Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit
 flagged 0.01 rad ≈ 63.7 km as far too broad — Getis–Ord Gi*, annual grid recurrence)
-clearly separated from model outputs; `train_tabpfn.py` (same features/splits;
-deterministic subsample if size exceeds TabPFN limits — log the cap), comparison vs
-LightGBM in `evaluate.py`, comparison chart data via `/insights`; frontend
-`/insights` page with Recharts bar charts (PR-AUC, recall@top-k per model) + global
-SHAP summary.
-**Done when:** comparison table in README with honest verdict; winner declared the
-production model; insights page renders.
+clearly separated from model outputs; model-comparison chart data (LightGBM vs the
+Phase 2 naive hotspot baseline) via `/insights`; frontend `/insights` page with
+Recharts bar charts (PR-AUC, recall@top-k per model) + global SHAP summary.
+**Done when:** comparison table (LightGBM vs naive baseline) in README with honest
+verdict; insights page renders.
 
 ### Phase 7 — Polish & Report Assets
 Tasks: README (setup, run, architecture diagram, results, data-audit summary,

@@ -24,5 +24,11 @@ shap==0.54.1
 # Experiment tracking
 mlflow==3.18.1
 
-# Phase 6 only (experimental comparison model)
-tabpfn==10.3.0
+# Config loading (ml/src/config.py reads repo-root .env — same pin as backend)
+python-dotenv==1.2.4
+
+# Plotting (Phase 1 grid/label plot)
+matplotlib==3.11.2
+
+# Testing (Phase 1/4 test checklist)
+pytest==9.2.0

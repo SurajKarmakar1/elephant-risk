@@ -13,3 +13,6 @@ sqlalchemy==2.1.10
 h3==4.5.1
 lightgbm==4.7.0
 scipy==1.18.1
+
+# Testing (Phase 4 test checklist)
+pytest==9.2.0
