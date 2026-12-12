@@ -1,28 +1,50 @@
-# AGENT.md — Elephant Risk Assessment Tool
+# AGENT.md — Geo-Temporal HEC Risk Assessment (Kaziranga)
 
 ## 1. Project Overview
 
-**Goal:** Build a human–elephant conflict (HEC) risk assessment tool from a dataset of
-conflict points (`lat`, `lon`, `year`). Output is an explainable, hexagon-based risk map
-served through a web dashboard, runnable fully locally (no hosting, no Docker).
+**Goal:** Build an explainable, cell-level human–elephant conflict (HEC) **priority/risk**
+assessment tool for the Kaziranga-influenced landscapes (Nagaon, Sonitpur, adjoining
+regions, Assam). Input is a table of reported conflict points (`latitudeDD`,
+`LongitudeD`, `Year`). Output is an annual hexagon-based relative-risk map served through
+a web dashboard, runnable fully locally (no hosting, no Docker).
 
-**Framing rule:** The model predicts *relative conflict risk*, NOT guaranteed elephant
-attacks. All UI text and reports must use "risk score / risk level", never "prediction
-of attack". Data is presence-only → pseudo-absence sampling is mandatory, and metrics
-must be interpreted as relative ranking quality.
+**Framing rule (from the capstone decks — non-negotiable):**
+- The prediction unit is a **map cell / landscape area**, never an individual elephant.
+  We do NOT predict GPS tracks, issue real-time alarms, or claim seasonality (data has
+  Year only — no month/date/time).
+- The model predicts **relative conflict risk / priority for field verification**, NOT
+  guaranteed attacks and NOT calibrated probabilities. All UI text and reports use
+  "risk score / risk level / priority", never "prediction of attack".
+- Data is **presence-only** (reported incidents, no verified conflict-free cells) →
+  background/pseudo-absence sampling is mandatory, and all metrics must be described as
+  *relative ranking quality*, never as detection of true negatives.
+- **Evidence boundary:** only claim what the data supports (see §4 audit facts).
+  Missing years 2011–2018 are gaps in the export, not zero-conflict years. Two source
+  cohorts exist and are a potential confounder.
+
+**Runtime:** Python **3.14** (system interpreter — replaces the old 3.11 spec).
+Verified on PyPI (Dec 2026): fastapi/uvicorn/geopandas/mlflow ship pure-Python wheels;
+sqlalchemy, rasterio, h3, shap, pyarrow, scikit-learn ship cp314 wheels; lightgbm 4.7
+ships `py3-none-win_amd64`; torch 2.15 ships cp314-win → TabPFN is viable. If any
+dependency fails to install on 3.14, pin the newest working version and record it in
+`ml/requirements.txt` — do not silently swap libraries.
 
 **Non-negotiable stack (do not substitute):**
-- Python 3.11, FastAPI + Uvicorn
+- Python 3.14, FastAPI + Uvicorn
 - SQLite (Python stdlib driver) + SQLAlchemy; geometry stored as GeoJSON text (EPSG:4326)
-- GeoPandas, Rasterio, H3 v4
-- LightGBM (core model), TabPFN (experimental model)
+- GeoPandas, Rasterio, H3 v4 (default resolution **8**, ≈0.74 km² hex — closest H3 level
+  to the audit's 1 km² target; hex ≠ square, so this deviation is documented in README)
+- LightGBM (core model), TabPFN (experimental comparison model)
 - SHAP (explainability), MLflow (tracking)
-- Next.js + TypeScript + TailwindCSS, MapLibre GL JS, Recharts
+- Next.js 16 + TypeScript + TailwindCSS 4, MapLibre GL JS, Recharts
 
 **Architecture rationale (for report/evaluators):** All spatial computation happens in
 the ML pipeline (GeoPandas/Shapely/H3). The database only stores and serves precomputed
 per-cell results, so a spatial database (PostGIS) adds operational cost with no query
-benefit. SQLite is the deliberate choice.
+benefit. SQLite is the deliberate choice. The modelling gate from the audit deck
+(MaxEnt vs labelled-grid ML) is resolved as: **LightGBM with documented
+pseudo-absence/background sampling**, justified by presence-only data (Phillips 2006;
+Beery 2021) and evaluated with blocked splits (Roberts 2017).
 
 ---
 
@@ -30,80 +52,138 @@ benefit. SQLite is the deliberate choice.
 
 ```text
 elephant-risk/
-├── AGENT.md
-├── .env / .gitignore / README.md
-├── run_backend.sh / run_frontend.sh
+├── Agent.md
+├── .gitignore / README.md
+├── Kaziranga_HEC_*.pdf                  # capstone decks (scope + audit source)
+├── Elephant Human Conflict EDA/         # existing EDA package (Phase 0 partially done)
+│   ├── EDA.py                           # 21-stage EDA pipeline
+│   ├── HEC_2018_2024_combined.csv       # raw input (5,116 rows)
+│   ├── hec_eda_results/                 # cleaned_data.csv, grid_analysis.csv, …
+│   └── hec_eda_plots/                   # 7 PNG plots
+├── frontend_hec/                        # existing Next.js 16 app (Phase 5 target)
+│   ├── AGENTS.md                        # Next.js-specific rules — READ BEFORE FRONTEND WORK
+│   ├── app/ … (Next 16 conventions; docs in node_modules/next/dist/docs/)
 ├── data/            # raw/, external/, processed/, predictions/, elephant.db  (gitignored)
 ├── ml/              # requirements.txt, notebooks/, src/, models/, mlruns/
-├── backend/         # requirements.txt, app/{main,config,db}, models/, schemas/, routers/, services/, tests/
-└── frontend/        # Next.js app: app/, components/, lib/, types/
+└── backend/         # requirements.txt, app/{main,config,db}, models/, schemas/, routers/, services/, tests/
 ```
 
 **Boundary rule:** `ml/` and `backend/` NEVER import from each other. They communicate
 only via (a) saved model files in `ml/models/`, (b) GeoJSON in `data/predictions/`,
 (c) the SQLite file `data/elephant.db`. Frontend talks only to the FastAPI REST API.
 
+**Frontend rule:** `frontend_hec` uses Next.js 16.4.6 with breaking changes vs older
+Next versions. Before writing any frontend code, read the relevant guide in
+`frontend_hec/node_modules/next/dist/docs/` and heed its deprecation notices. The
+`AGENTS.md` block in that folder is re-generated by `next dev` — keep it committed.
+
+**Scripts:** platform is Windows → provide `run_backend.ps1` / `run_frontend.ps1`
+(PowerShell), not `.sh`.
+
 ---
 
 ## 3. Global Engineering Rules
 
 1. **CRS discipline:** store/serve everything in EPSG:4326. Do ALL distance/buffer math
-   in a projected CRS (use the appropriate UTM zone for the study area, set in
-   `ml/src/config.py`). Never compute distances in degrees.
-2. **H3 grid:** resolution 7 (~5 km² hexagons) as default, configurable in `config.py`.
+   in a projected CRS — **UTM zone 46N (EPSG:32646)** for this study area (lon 92.4–93.4
+   falls in zone 46), set in `ml/src/config.py`. Never compute distances in degrees
+   (the supplied `EDA.py` does this in places — do not copy those approximations).
+2. **H3 grid:** default resolution 8 (~0.74 km² hexagons), configurable in `config.py`.
    One hexagon = one risk unit. Cell ID = H3 index string, used as key everywhere.
    Use H3 v4 API names (`latlng_to_cell`, `cell_to_boundary`, `polygon_to_cells`).
+   Never reuse the EDA's 0.009° degree bins — they are not square or metric.
 3. **No data leakage:** features derived from conflict history (e.g., past-conflict
    density) must use ONLY events strictly before the prediction year. Spatial block
-   splits for evaluation; random splits are forbidden.
+   splits for evaluation; random splits are forbidden (Beery 2021; Roberts 2017).
 4. **No spatial SQL:** SQLite has no spatial index. Never filter by geometry in SQL.
    Point→cell lookups use `h3.latlng_to_cell()` in Python; DB queries filter only on
    indexed scalar columns (year, risk_level, cell_id).
-5. **Reproducibility:** every training run logs params, metrics, git commit hash, and
-   feature list to MLflow. Fixed random seeds in `config.py`.
-6. **Small steps:** each phase below must end in a runnable, verifiable state before
-   moving on. Do not build later phases early.
-7. **Secrets/paths:** DB path and settings live in `.env`, never hardcoded. `data/` and
-   `mlruns/` are gitignored.
-8. **Typing:** type hints in all Python; strict TypeScript in frontend. Pydantic schemas
-   for every API request/response.
+5. **Duplicate policy:** raw rows are never deleted in place. Ingest keeps a raw copy
+   and produces an adjudicated table with every exclusion logged. Repeated identical
+   rows (52.3% of cleaned data) may be real repeat events, duplicate reporting, or
+   merge artifacts — the data cannot prove which. Report counts as "record rows", and
+   run a sensitivity check (deduped presences vs repeats-as-intensity).
+6. **Source-cohort awareness:** `HEC_Source` defines two cohorts over disjoint windows
+   (2004–2010 vs 2019–2023). Never present a cross-cohort test as pure "future skill"
+   without flagging the source shift as a possible confounder.
+7. **Reproducibility:** every training run logs params, metrics, git commit hash,
+   feature list, dedup mode, and split definition to MLflow. Fixed random seeds in
+   `config.py`.
+8. **Small steps:** each phase below must end in a runnable, verifiable state before
+   moving on. Do not build later phases early. **Modelling gate:** Phase 2 does not
+   start until Phase 0's audit items are signed off.
+9. **Secrets/paths:** DB path and settings live in `.env`, never hardcoded. `data/`
+   and `mlruns/` are gitignored.
+10. **Typing:** type hints in all Python; strict TypeScript in frontend. Pydantic
+    schemas for every API request/response.
 
 ---
 
 ## 4. Data Contracts
 
-### Input CSV (`data/raw/conflict_points.csv`)
-Required columns: `lat` (float), `lon` (float), `year` (int).
-Optional passthrough: `date`, `type`, `village`, `district`.
-Ingest must: drop invalid coords/year, deduplicate, report row counts before/after,
-and flag points outside the study-area bounding box (bbox defined in `config.py`).
+### Audit facts (verified against the CSVs — quote these, not estimates)
+| Fact | Value |
+|---|---|
+| Raw rows | 5,116 (`HEC_2018_2024_combined.csv`) |
+| Cleaned rows | 5,096 (20 excluded: 9× (0,0) coords with blank year, 11× out-of-range/malformed incl. lon `92975400` and apparent lat/lon swaps) |
+| Exact duplicate rows (cleaned) | 2,663 beyond first copy; 2,433 distinct 4-field rows |
+| Unique coordinate pairs | 2,058 (max 78 repeats at one point: 26.847492, 92.746609) |
+| Observed years | 12: 2004–2010 and 2019–2023. **No rows for 2011–2018 or 2024** despite the filename |
+| Largest / smallest year | 2021 = 672 rows; 2023 = 119 rows (completeness unknown) |
+| Source cohorts | `HEC_2004_2010`: 3,129 cleaned rows; `HEC_2018_2024`: 1,967 rows (actually 2019–2023) |
+| Cleaned extent | lat 26.281226–26.998490, lon 92.427600–93.371272 (mean 26.8114, 92.7201) |
+| Occupied 0.009° bins | 462; mean 11.03 rows/bin; largest 132 rows |
+
+### Raw CSV (`Elephant Human Conflict EDA/HEC_2018_2024_combined.csv`)
+Exactly four columns — no month, incident type, severity, event ID, or survey-effort
+field exists:
+```text
+latitudeDD (float), LongitudeD (float), HEC_Source (str), Year (int, 9 NaN)
+```
+Ingest (`ml/src/ingest.py`) renames to canonical internal names `lat`, `lon`, `source`,
+`year`, drops invalid coords/year, logs row counts before/after, flags points outside
+the study bounding box (bbox in `config.py`), and writes BOTH the raw-preserving and
+adjudicated tables.
+
+### Study boundary — MISSING INPUT (critical)
+No authoritative park/corridor polygon was supplied. Until one is acquired (OSM /
+GADM / Kaziranga NP boundary), use the provisional bbox = cleaned extent padded by
+~0.05° in `config.py`, and mark every downstream product with
+`boundary: "provisional_bbox"` in README/MLflow. Do not call it the study area.
 
 ### Feature table (`data/processed/features.parquet`)
 One row per (h3_cell, year). Minimum v1 features (OSM-derived is acceptable):
-- `dist_forest_km`, `dist_road_km`, `dist_water_km`, `dist_settlement_km`
+- `dist_forest_km`, `dist_road_km`, `dist_rail_km`, `dist_water_km`,
+  `dist_settlement_km`
 - `elev_m`, `slope_deg` (from DEM raster)
-- `past_conflict_density` (events within 10 km, years < current year)
+- `past_conflict_density` (events within 10 km, years < current year — leakage-safe)
 - `year`
 Later additions: NDVI, rainfall, cropland proximity, population density.
+Covariate acquisition dates must be recorded per layer (audit requirement).
 
-### Labels
-- Positive: cell-year containing ≥1 conflict event.
-- Negative: pseudo-absence cells sampled OUTSIDE a 5 km buffer of any known conflict
-  point, matched count to positives, seed fixed. Documented in `labels.py` docstring.
+### Labels (presence–background)
+- Positive: cell-year containing ≥1 adjudicated conflict record.
+- Background/pseudo-absence: cells OUTSIDE a 5 km buffer of any known conflict point,
+  matched count to positives, seed fixed, restricted to the accessible bbox. Background
+  cells are NEVER called "verified negatives" in code, docs, or UI.
+- Documented in `labels.py` docstring; dedup mode recorded alongside.
 
 ### Risk output (`data/predictions/risk_{year}.geojson`)
 FeatureCollection of hexagon polygons, properties:
 ```json
-{ "cell_id": "...", "year": 2026, "risk_score": 0.82,
-  "risk_level": "high", "top_factors": ["dist_forest_km", "past_conflict_density", "dist_water_km"] }
+{ "cell_id": "...", "year": 2023, "risk_score": 0.82,
+  "risk_level": "high", "boundary": "provisional_bbox",
+  "top_factors": ["past_conflict_density", "dist_forest_km", "dist_water_km"] }
 ```
 Risk levels from fixed thresholds defined ONCE in `ml/src/config.py` and mirrored in
-`frontend/src/lib/riskColors.ts`:
+`frontend_hec/lib/riskColors.ts`:
 low < 0.25 ≤ moderate < 0.5 ≤ high < 0.75 ≤ critical.
+Scores are relative ranking values — README must state they are not calibrated attack
+probabilities.
 
 ### Database (`data/elephant.db`, plain SQLite via SQLAlchemy)
 ```text
-conflict_events(id PK, lat, lon, year, attrs_json TEXT)
+conflict_events(id PK, lat, lon, year, source, attrs_json TEXT)
 risk_cells(cell_id, year, model_version, geom_geojson TEXT,
            risk_score REAL, risk_level TEXT, top_factors_json TEXT)
     -- PK(cell_id, year, model_version); INDEX(year, risk_level)
@@ -124,6 +204,7 @@ All geometry is GeoJSON text in EPSG:4326. `/risk-map` reads rows and wraps
 | GET | `/explain/{cell_id}?year=` | SHAP factor list `[{feature, value, contribution}]` |
 | GET | `/conflicts?year_from=&year_to=` | GeoJSON of historical conflict points |
 | GET | `/hotspots?year=&limit=` | Top-N cells sorted by risk_score |
+| GET | `/insights` | Model-comparison + global SHAP summary JSON |
 
 CORS: allow `http://localhost:3000`. Errors: JSON `{detail}` with proper status codes.
 `/predict` resolves the containing cell via `h3.latlng_to_cell(lat, lon, RES)` in pure
@@ -135,90 +216,135 @@ cross-import the ml package).
 
 ## 6. Phased Plan
 
-### Phase 0 — Scaffold & EDA
-Tasks: create folder tree, `.env`, `.gitignore`, both `requirements.txt`,
-`ml/src/config.py` (paths incl. `data/elephant.db`, bbox, UTM zone, H3 res, seed,
-thresholds); `notebooks/01_eda.ipynb`: load CSV, clean, plot points by year, summary stats.
-**Done when:** notebook runs end-to-end; cleaned point count and year range documented
-in README.
+### Phase 0 — Audit, Data Governance & Scaffold  (gate for everything else)
+Tasks: create folder tree (`.env`, `.gitignore` entries, `ml/`, `backend/`, `data/`),
+`ml/src/config.py` (paths incl. `data/elephant.db`, provisional bbox, UTM 46N, H3 res,
+seed, thresholds, dedup mode); duplicate-adjudication report (raw vs deduped counts,
+decision + rationale); year/source coverage report; attempt to acquire an authoritative
+study boundary; port/validate the existing `Elephant Human Conflict EDA/EDA.py` outputs
+as the descriptive baseline.
+**Done when:** audit report committed with the §4 numbers reproduced by code; README
+documents cleaned row count, year gap, source cohorts, and boundary status; config
+loads from `.env`.
 
 ### Phase 1 — Grid & Features
-Tasks: `ingest.py`, `grid.py` (H3 polyfill of study bbox/region), `features.py`
-(download/prepare OSM layers + DEM into `data/external/`, compute distance features in
-UTM, write `features.parquet`), `labels.py`, `split.py` (spatial blocks via coarse H3
-res-4 grouping + holdout-final-year temporal split).
+Tasks: `ingest.py` (canonical rename + adjudication log), `grid.py` (H3 polyfill of
+study bbox), `features.py` (download/prepare OSM layers + DEM into `data/external/`,
+clip to bbox FIRST, cache; compute distances in UTM 46N, write `features.parquet`),
+`labels.py` (presence–background per §4), `split.py` (coarse H3 res-4 spatial blocks +
+temporal split: train 2004–2010 + 2019–2021, validate 2022, final test 2023 — final
+test untouched until model decisions are frozen).
 **Done when:** `features.parquet` exists with labels, no NaNs in required columns,
-and a quick map plot of the grid colored by label looks sane.
+leakage audit passes (no future-year info in any feature), and a quick map plot of the
+grid colored by label looks sane.
 
-### Phase 2 — Baseline Model
-Tasks: `train_lgbm.py` (MLflow logging, early stopping on spatial validation),
-`evaluate.py` (PR-AUC, ROC-AUC, recall@top-10% cells, calibration curve; report per
-held-out year), save best model to `ml/models/lgbm_latest.txt` + metrics JSON.
-**Done when:** one command trains + evaluates + saves; metrics logged in MLflow;
-README records baseline numbers.
+### Phase 2 — Baseline Model (+ naive hotspots baseline)
+Tasks: `train_lgbm.py` (MLflow logging incl. dedup mode + split definition, early
+stopping on spatial validation), naive baseline in the Chainey et al. (2008) tradition
+(past-conflict cell frequency / KDE hotspot map from training years only), `evaluate.py`
+(presence–background ranking metrics: PR-AUC vs background, ROC-AUC, recall@top-10%
+cells, calibration curve where labels allow; report per held-out year and per cohort),
+save best model to `ml/models/lgbm_latest.txt` + metrics JSON.
+**Done when:** one command trains + evaluates + saves; LightGBM beats (or honestly
+fails to beat) the naive hotspot baseline; metrics logged in MLflow; README records
+baseline numbers.
 
 ### Phase 3 — Prediction Pipeline
-Tasks: `predict.py` (score full grid for each year → GeoJSON + upsert into
-`risk_cells` in SQLite; register row in `model_versions`; create tables/indexes if
-missing), `explain.py` (SHAP TreeExplainer, per-cell top-3 factors persisted).
+Tasks: `predict.py` (score full grid for each observed year → GeoJSON + upsert into
+`risk_cells`; register row in `model_versions`; create tables/indexes if missing),
+`explain.py` (SHAP TreeExplainer, per-cell top-3 factors persisted).
 **Done when:** GeoJSON files exist per year, DB rows loaded, spot-check of 3 known
-conflict locations shows elevated risk.
+conflict locations shows elevated risk, `boundary` property present on every feature.
 
 ### Phase 4 — Backend API
-Tasks: FastAPI app per Section 5, SQLAlchemy models matching Section 4 schema, DB
-session (read-only usage; `check_same_thread=False`), inference service (loads LightGBM
-once at startup), geo service (read rows → build GeoJSON), pytest for every endpoint
-incl. invalid lat/lon and unknown cell_id.
+Tasks: FastAPI app per §5, SQLAlchemy models matching §4 schema, DB session
+(read-only usage; `check_same_thread=False`), inference service (loads LightGBM once
+at startup), geo service (read rows → build GeoJSON), pytest for every endpoint incl.
+invalid lat/lon and unknown cell_id.
 **Done when:** `uvicorn app.main:app --reload` serves all endpoints; tests pass;
 Swagger docs at `/docs` show correct schemas.
 
 ### Phase 5 — Frontend Dashboard
-Tasks: Next.js scaffold; pages: `/` (stats cards + links), `/map` (MapLibre base map +
-H3 fill layer colored by risk_level, conflict point toggle, year filter, click hex →
-CellDetailPanel showing score + top factors from `/explain`), `/hotspots` (table from
-`/hotspots`), `/insights` (placeholder until Phase 6).
+Tasks: build inside the existing `frontend_hec` (read `node_modules/next/dist/docs/`
+first — Next 16 conventions differ): pages `/` (stats cards + links), `/map` (MapLibre
+base map + H3 fill layer colored by risk_level, conflict point toggle, year filter,
+click hex → CellDetailPanel showing score + top factors from `/explain`), `/hotspots`
+(table from `/hotspots`), `/insights` (until Phase 6 lands), plus a visible
+"relative priority, not a calibrated probability / not a live elephant location"
+disclaimer.
 **Done when:** map renders real predictions, clicking a hexagon shows its explanation,
 year filter re-fetches correctly, no console errors.
 
-### Phase 6 — TabPFN Comparison & Insights
-Tasks: `train_tabpfn.py` (same features/splits; subsample deterministically if size
-exceeds TabPFN limits — log the cap), compare vs LightGBM in `evaluate.py`, comparison
-chart data exposed via `/insights` endpoint or static JSON; frontend `/insights` page
-with Recharts bar charts (PR-AUC, recall@top-k per model) + global SHAP summary.
+### Phase 6 — Spatial Diagnostics, TabPFN Comparison & Insights
+Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit
+flagged 0.01 rad ≈ 63.7 km as far too broad — Getis–Ord Gi*, annual grid recurrence)
+clearly separated from model outputs; `train_tabpfn.py` (same features/splits;
+deterministic subsample if size exceeds TabPFN limits — log the cap), comparison vs
+LightGBM in `evaluate.py`, comparison chart data via `/insights`; frontend
+`/insights` page with Recharts bar charts (PR-AUC, recall@top-k per model) + global
+SHAP summary.
 **Done when:** comparison table in README with honest verdict; winner declared the
 production model; insights page renders.
 
 ### Phase 7 — Polish & Report Assets
-Tasks: README (setup, run instructions, architecture diagram, results), export
-screenshots/plots for the report, `run_backend.sh` / `run_frontend.sh`, final cleanup
-(remove dead code, lint).
+Tasks: README (setup, run, architecture diagram, results, data-audit summary,
+limitations: year gap, source shift, provisional boundary, presence-only framing),
+export screenshots/plots for the report, `run_backend.ps1` / `run_frontend.ps1`,
+final cleanup (remove dead code, lint).
 **Done when:** a fresh clone + README instructions reproduces the full demo on a
-second machine without asking the author anything (no DB server to install — the
-SQLite file is regenerated by `predict.py`).
+second Windows machine without asking the author anything (no DB server to install —
+the SQLite file is regenerated by `predict.py`).
 
 ---
 
 ## 7. Verification Checklist (run before claiming any phase done)
 
-- [ ] Code runs from a clean shell with only the documented commands
+- [ ] Code runs from a clean shell with only the documented commands (Python 3.14)
 - [ ] No cross-imports between ml/ and backend/
-- [ ] All geometry in EPSG:4326; all distances computed in UTM
+- [ ] All geometry in EPSG:4326; all distances computed in UTM 46N
 - [ ] No geometry filtering in SQL; cell lookups via H3 in Python only
 - [ ] No future-year information in any feature (leakage audit)
-- [ ] Evaluation uses spatial blocks AND a held-out year — never random split
+- [ ] Evaluation uses spatial blocks AND a held-out year — never a random split
+- [ ] Dedup mode + split definition recorded with every MLflow run
+- [ ] Background cells never described as verified negatives, in code or UI
+- [ ] Year gap (2011–2018), source shift, and provisional boundary disclosed in README
 - [ ] Every metric quoted in README traces to an MLflow run
-- [ ] UI wording says "risk", never "attack prediction"
+- [ ] UI wording says "risk / priority", never "attack prediction"; disclaimer present
+
+---
 
 ## 8. Known Pitfalls (read before coding)
 
-- Pseudo-absences too close to positives → inflated metrics. Keep the 5 km buffer.
-- TabPFN input-size limits → subsample deterministically, log the subsample size.
-- H3 v4 API names differ from v3 (`latlng_to_cell`, `cell_to_boundary`,
-  `polygon_to_cells`); pin the version in requirements and use v4 names consistently.
-- MapLibre needs polygon GeoJSON, not H3 indexes — convert via `cell_to_boundary`
+- **Duplicates dominate the data:** 2,663 of 5,096 cleaned rows are exact repeats.
+  Blind deletion may destroy real repeat events; blind retention inflates counts.
+  Follow §3 rule 5 and log every decision.
+- **Year gap:** 2011–2018 (and 2024) have no rows — gaps in export, not zero-conflict
+  years. Never interpolate across them or fit trends through the gap as if contiguous.
+- **Source confounder:** a 2004–2010 vs 2019–2023 test mixes time effects with
+  collection/reporting differences. Report cross-cohort results as source-shift
+  diagnostics, not future skill. 2023 has only 119 rows — treat its metrics with CIs.
+- **Pseudo-absences too close to positives → inflated metrics.** Keep the 5 km buffer.
+- **Python 3.14:** verify wheels before blaming code. lightgbm installs from its
+  `py3-none-win_amd64` wheel (not cp314-tagged); pandas is 3.x here (string dtype and
+  copy-on-write changes may require touching older scripts like `EDA.py`).
+- **H3 v4 API names differ from v3** (`latlng_to_cell`, `cell_to_boundary`,
+  `polygon_to_cells`); pin the version and use v4 names consistently.
+- **MapLibre needs polygon GeoJSON**, not H3 indexes — convert via `cell_to_boundary`
   and close the ring (first coordinate repeated at the end).
-- OSM downloads can be huge — clip to study bbox FIRST, cache in `data/external/`.
-- SQLite: enable WAL mode if backend reads while predict.py writes; keep writes in
+- **Next.js 16 breaking changes:** consult `frontend_hec/node_modules/next/dist/docs/`
+  before frontend work; do not rely on pre-16 training data for app-router APIs.
+- **OSM downloads can be huge** — clip to study bbox FIRST, cache in `data/external/`.
+- **SQLite:** enable WAL mode if backend reads while predict.py writes; keep writes in
   the ml pipeline only. Never store WKB/Shapely objects — GeoJSON text only.
-- Windows + GeoPandas install issues → use conda-forge or prebuilt wheels; document
-  whichever works in README.
+- **Do not copy `EDA.py` distance math** — it approximates kilometres in degrees and
+  uses a 0.009° grid; the audit deck explicitly rejects both as non-metric.
+
+## 9. Literature Anchors (for the report)
+
+Naha et al. 2019 (HEC + MaxEnt + land-cover precedent, PLOS ONE) · Wilson et al. 2015
+(Assam HEC spatial–temporal context, Oryx) · Beery et al. 2021 (SDM for ML, observation
+bias + spatial holdout) · Phillips et al. 2006 (MaxEnt foundation) · Sitati et al. 2005
+(past-raiding history as a feature) · Roberts et al. 2017 (blocked CV) · Chainey et al.
+2008 (hotspot maps as testable forecasts) · Bhuyan et al. 2026 & Athira et al. 2026
+(Nagaon/Assam HEC patterns) — full citations in `Kaziranga_HEC_Complete_Data_Analysis_*
+.pdf` pp. 35–36.
