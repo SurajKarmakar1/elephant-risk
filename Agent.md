@@ -101,8 +101,11 @@ Next versions. Before writing any frontend code, read the relevant guide in
 5. **Duplicate policy:** raw rows are never deleted in place. Ingest keeps a raw copy
    and produces an adjudicated table with every exclusion logged. Repeated identical
    rows (52.3% of cleaned data) may be real repeat events, duplicate reporting, or
-   merge artifacts — the data cannot prove which. Report counts as "record rows", and
-   run a sensitivity check (deduped presences vs repeats-as-intensity).
+   merge artifacts — the data cannot prove which. Report counts as "record rows".
+   **Default dedup mode = `deduped`** for density/KDE inputs: labels are binary
+   cell-years, so exact repeats can never change a label, only inflate counts.
+   **`repeats_as_intensity` is the sensitivity run** — report both, declare the
+   default in config, and record the mode in MLflow and `model_versions.dedup_mode`.
 6. **Source-cohort awareness:** `HEC_Source` defines two cohorts over disjoint windows
    (2004–2010 vs 2019–2023). Never present a cross-cohort test as pure "future skill"
    without flagging the source shift as a possible confounder.
@@ -163,9 +166,12 @@ Covariate acquisition dates must be recorded per layer (audit requirement).
 
 ### Labels (presence–background)
 - Positive: cell-year containing ≥1 adjudicated conflict record.
-- Background/pseudo-absence: cells OUTSIDE a 5 km buffer of any known conflict point,
-  matched count to positives, seed fixed, restricted to the accessible bbox. Background
-  cells are NEVER called "verified negatives" in code, docs, or UI.
+- Background/pseudo-absence: cells OUTSIDE a **5 km buffer computed from
+  TRAINING-year presences only, per split** (never from validation/test-year events —
+  that would leak the split). Background count is matched to positives **per year**,
+  seed fixed, restricted to the accessible bbox. For **production scoring**, the buffer
+  uses events strictly before the scored year. Background cells are NEVER called
+  "verified negatives" in code, docs, or UI.
 - Documented in `labels.py` docstring; dedup mode recorded alongside.
 
 ### Risk output (`data/predictions/risk_{year}.geojson`)
@@ -176,18 +182,24 @@ FeatureCollection of hexagon polygons, properties:
   "top_factors": ["past_conflict_density", "dist_forest_km", "dist_water_km"] }
 ```
 Risk levels from fixed thresholds defined ONCE in `ml/src/config.py` and mirrored in
-`frontend_hec/lib/riskColors.ts`:
+`frontend_hec/lib/riskColors.ts` — the mirror must be **generated from the config
+thresholds by a script, or guarded by a contract test (§7) so the two cannot drift**:
 low < 0.25 ≤ moderate < 0.5 ≤ high < 0.75 ≤ critical.
 Scores are relative ranking values — README must state they are not calibrated attack
 probabilities.
 
 ### Database (`data/elephant.db`, plain SQLite via SQLAlchemy)
 ```text
-conflict_events(id PK, lat, lon, year, source, attrs_json TEXT)
+conflict_events(id PK, lat, lon, year, source, attrs_json TEXT,
+                utm_x REAL, utm_y REAL)
+    -- utm_x/utm_y in EPSG:32646, computed at ingest so consumers never project
 risk_cells(cell_id, year, model_version, geom_geojson TEXT,
-           risk_score REAL, risk_level TEXT, top_factors_json TEXT)
+           risk_score REAL, risk_level TEXT, top_factors_json TEXT,
+           shap_json TEXT)
+    -- shap_json = full per-cell SHAP list [{feature, value, contribution}]
     -- PK(cell_id, year, model_version); INDEX(year, risk_level)
-model_versions(id PK, name, trained_at, metrics_json TEXT, artifact_path)
+model_versions(id PK, name, trained_at, dedup_mode TEXT,
+               metrics_json TEXT, artifact_path)
 ```
 All geometry is GeoJSON text in EPSG:4326. `/risk-map` reads rows and wraps
 `geom_geojson` into a FeatureCollection — no spatial operations in the DB layer.
@@ -196,13 +208,15 @@ All geometry is GeoJSON text in EPSG:4326. `/risk-map` reads rows and wraps
 ```text
 cell_features(cell_id PK, dist_forest_km, dist_road_km, dist_rail_km,
               dist_water_km, dist_settlement_km, elev_m, slope_deg, forest_frac,
+              dist_protected_area_km,          -- NULLABLE (v1.1, §4.5)
               centroid_utm_x, centroid_utm_y)
 model_versions(…, feature_order_json TEXT)   -- canonical feature order for inference
 ```
 No geometry column: rows are keyed by H3 `cell_id`, looked up in Python (§3 rule 4).
 The backend `/predict` fallback reads this table and recomputes only
-`past_conflict_density` from `conflict_events` — this removes the duplicated
-feature-builder and keeps the backend from ever touching `data/external/` (§5).
+`past_conflict_density` from `conflict_events.utm_x/utm_y` (§5) — this removes the
+duplicated feature-builder and keeps the backend from ever touching `data/external/`
+or projecting coordinates.
 
 ---
 
@@ -265,29 +279,36 @@ past environments.
 | GET | `/explain/{cell_id}?year=` | SHAP factor list `[{feature, value, contribution}]` |
 | GET | `/conflicts?year_from=&year_to=` | GeoJSON of historical conflict points |
 | GET | `/hotspots?year=&limit=` | Top-N cells sorted by risk_score |
-| GET | `/insights` | Model-comparison + global SHAP summary JSON |
+| GET | `/insights` | Model-comparison + global SHAP summary JSON (`comparison` is `null` until Phase 6) |
 
 CORS: allow `http://localhost:3000`. Errors: JSON `{detail}` with proper status codes.
 `/predict` resolves the containing cell via `h3.latlng_to_cell(lat, lon, RES)` in pure
 Python, then looks up the precomputed row; if absent, it reads static features from the
-`cell_features` table and recomputes ONLY `past_conflict_density` from
-`conflict_events` (events with year < requested year, same algorithm as
-`ml/src/features.py`, reimplemented as a small pure function in backend services — do
-NOT cross-import the ml package and do NOT read `data/external/`). Canonical feature
-order comes from `model_versions.feature_order_json`, so fallback features are built in
-exactly the training order.
+`cell_features` table and rebuilds ONLY `past_conflict_density` from
+`conflict_events.utm_x/utm_y` using a **scipy `cKDTree`** query (radius 10 km, events
+with year < requested year) with the density counting mode taken from
+`model_versions.dedup_mode` — same algorithm as `ml/src/features.py`, reimplemented
+as a small pure function in backend services (do NOT cross-import the ml package, do
+NOT read `data/external/`, and **the backend never projects coordinates** — UTM values
+are precomputed at ingest, so no pyproj in `backend/requirements.txt`). Canonical
+feature order comes from `model_versions.feature_order_json`, so fallback features are
+built in exactly the training order.
 
 ---
 
 ## 6. Phased Plan
 
 ### Phase 0 — Audit, Data Governance & Scaffold  (gate for everything else)
-Tasks: create folder tree (`.env`, `.gitignore` entries, `ml/`, `backend/`, `data/`),
+Tasks: create folder tree (`.env.example` **committed** as the template, `.env`
+local-only and gitignored, `.gitignore` entries, `ml/`, `backend/`, `data/`),
 `ml/src/config.py` (paths incl. `data/elephant.db`, provisional bbox, UTM 46N, H3 res,
 seed, thresholds, dedup mode); duplicate-adjudication report (raw vs deduped counts,
-decision + rationale); year/source coverage report; attempt to acquire an authoritative
-study boundary; port/validate the existing `Elephant Human Conflict EDA/EDA.py` outputs
-as the descriptive baseline.
+decision + rationale); year/source coverage report; acquire an authoritative study
+boundary — **a park polygon alone cannot cover the bbox** (the data centroid
+26.8114, 92.7201 lies well west of Kaziranga NP, which starts near lon 93.0), so
+acquire either the **Kaziranga NP polygon + a 10–15 km buffer** or a **Nagaon/Sonitpur
+district union** (OSM / GADM); port/validate the existing
+`Elephant Human Conflict EDA/EDA.py` outputs as the descriptive baseline.
 **Done when:** audit report committed with the §4 numbers reproduced by code; README
 documents cleaned row count, year gap, source cohorts, and boundary status; config
 loads from `.env`.
@@ -302,18 +323,23 @@ the `cell_features` table), `labels.py` (presence–background per §4), `split.
 validate 2022, final test 2023 — final test untouched until model decisions are frozen).
 **Done when:** `features.parquet` exists with labels; distance sanity check passes
 (0 ≤ every `dist_*` ≤ bbox diagonal, computed in UTM); no NaNs in required columns
-(empty layers dropped + logged instead); leakage pytest passes — recomputing
-`past_conflict_density` with future events excluded must exactly match the stored
-column; visual spot-check of 3 known conflict points (including the max-repeat location
-26.847492, 92.746609) shows correct distances; and a quick map plot of the grid colored
-by label looks sane.
+(empty layers dropped + logged instead); leakage pytest passes — **inject synthetic
+future-year events and assert the stored `past_conflict_density` column is byte-for-byte
+unchanged** (this catches `<=` vs `<` off-by-one bugs that a recompute-with-exclusions
+check can miss); visual spot-check of 3 known conflict points (including the max-repeat
+location 26.847492, 92.746609) shows correct distances; and a quick map plot of the
+grid colored by label looks sane.
 
 ### Phase 2 — Baseline Model (+ naive hotspots baseline)
-Tasks: `train_lgbm.py` (MLflow logging incl. dedup mode + split definition, early
-stopping on spatial validation), naive baseline in the Chainey et al. (2008) tradition
-(past-conflict cell frequency / KDE hotspot map from training years only), `evaluate.py`
-(presence–background ranking metrics: PR-AUC vs background, ROC-AUC, recall@top-10%
-cells, calibration curve where labels allow; report per held-out year and per cohort),
+Tasks: `train_lgbm.py` (MLflow logging incl. dedup mode + split definition; **early
+stopping uses the 2022 temporal validation set**; res-4 spatial-block CV within the
+training years is a **robustness diagnostic only** — the bbox holds only ~5–6 res-4
+blocks, so it cannot carry the headline evaluation), naive baseline in the Chainey et
+al. (2008) tradition (past-conflict cell frequency / KDE hotspot map from training
+years only), `evaluate.py` (presence–background ranking metrics: PR-AUC vs
+background, ROC-AUC, recall@top-10% cells, calibration curve where labels allow;
+report per held-out year and per cohort; **bootstrap CIs are mandatory for 2023
+metrics** — 119 rows is too small for point estimates alone),
 save best model to `ml/models/lgbm_latest.txt` + metrics JSON.
 **Done when:** one command trains + evaluates + saves; LightGBM beats (or honestly
 fails to beat) the naive hotspot baseline; metrics logged in MLflow; README records
@@ -323,7 +349,9 @@ baseline numbers.
 Tasks: `predict.py` (score full grid for each observed year → GeoJSON + upsert into
 `risk_cells`; register row in `model_versions` including `feature_order_json` — the
 canonical training feature order; create tables/indexes if missing),
-`explain.py` (SHAP TreeExplainer, per-cell top-3 factors persisted).
+`explain.py` (SHAP TreeExplainer — persist the **full** per-cell SHAP list
+`[{feature, value, contribution}]` to `risk_cells.shap_json`, AND the top-3 factor
+names to `risk_cells.top_factors_json`).
 **Done when:** GeoJSON files exist per year, DB rows loaded, spot-check of 3 known
 conflict locations shows elevated risk, `boundary` property present on every feature.
 
@@ -343,8 +371,10 @@ first — Next 16 conventions differ): pages `/` (stats cards + links), `/map`,
 disclaimer.
 
 **`/map` specification:**
-- Basemap: **OpenFreeMap style** (no API key). Offline fallback = plain background
-  color; risk/conflict layers must still render without network.
+- Basemap: **OpenFreeMap style** (no API key) — **verify the style URL at
+  implementation time**, do not assume it from this document. Offline fallback: **bundle
+  a minimal local MapLibre style (style spec version 8, a single background layer)**
+  in `frontend_hec/public/`; risk/conflict layers must render without network.
 - Risk layer: GeoJSON source fed from `GET /risk-map`; **fill layer** with
   `'fill-color'` = `match` on `risk_level` using the values from `riskColors.ts`,
   `fill-opacity ≈ 0.5`; a separate **line layer** for hex outlines.
@@ -360,7 +390,7 @@ disclaimer.
 
 **Done when:** map renders real predictions, clicking a hexagon shows its explanation,
 year filter re-fetches and updates via `setData()`, conflict toggle works, layers render
-against the plain-background offline fallback, and no console errors.
+against the bundled local-style offline fallback, and no console errors.
 
 ### Phase 6 — Spatial Diagnostics, TabPFN Comparison & Insights
 Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit
@@ -391,8 +421,8 @@ the SQLite file is regenerated by `predict.py`).
 - [ ] All geometry in EPSG:4326; all distances computed in UTM 46N
 - [ ] No geometry filtering in SQL; cell lookups via H3 in Python only
 - [ ] No future-year information in any feature (leakage audit)
-- [ ] Leakage pytest: recomputing `past_conflict_density` with future events excluded
-      exactly matches the stored column
+- [ ] Leakage pytest: inject synthetic future-year events and assert stored
+      `past_conflict_density` is unchanged (catches `<=` vs `<` off-by-one)
 - [ ] Distance sanity: every `dist_*` within [0, bbox diagonal]; empty OSM layers
       dropped + logged, never NaN
 - [ ] Visual spot-check of 3 known conflict points (incl. 26.847492, 92.746609) passes
@@ -402,7 +432,15 @@ the SQLite file is regenerated by `predict.py`).
 - [ ] Every `data/external/` layer has a recorded acquisition date; URLs verified at
       download time
 - [ ] Evaluation uses spatial blocks AND a held-out year — never a random split
-- [ ] Dedup mode + split definition recorded with every MLflow run
+- [ ] Dedup mode + split definition recorded with every MLflow run; default dedup
+      mode = `deduped` (§3 rule 5), sensitivity run reported
+- [ ] `.env.example` committed; `.env` itself never committed
+- [ ] `frontend_hec/lib/riskColors.ts` matches `ml/src/config.py` thresholds
+      (generated from config or guarded by a contract test)
+- [ ] `backend/requirements.txt` includes `scipy`; NO `pyproj` (UTM precomputed at
+      ingest — backend never projects coordinates)
+- [ ] Early stopping ran on the 2022 temporal validation set; 2023 metrics quoted
+      with bootstrap CIs; res-4 spatial CV labelled a robustness diagnostic only
 - [ ] Background cells never described as verified negatives, in code or UI
 - [ ] Year gap (2011–2018), source shift, and provisional boundary disclosed in README
 - [ ] Every metric quoted in README traces to an MLflow run

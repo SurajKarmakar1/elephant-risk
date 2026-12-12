@@ -3,7 +3,11 @@ node_modules/
 out/
 build/
 dist/
+.env
+!.env.example
 .env*.local
+data/
+mlruns/
 npm-debug.log*
 .DS_Store
 Thumbs.db

@@ -1,0 +1,15 @@
+# Backend API dependencies — Python 3.14 (see Agent.md §1)
+# NOTE: NO pyproj here — the backend never projects coordinates.
+# UTM (EPSG:32646) values are precomputed at ingest (conflict_events.utm_x/utm_y).
+
+fastapi==0.168.0
+uvicorn==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+sqlalchemy==2.1.10
+
+# Inference + fallback density (cKDTree) — same pins as ml/requirements.txt
+h3==4.5.1
+lightgbm==4.7.0
+scipy==1.18.1
