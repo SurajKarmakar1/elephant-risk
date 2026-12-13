@@ -507,6 +507,53 @@ invalid lat/lon and unknown cell_id.
 **Done when:** `uvicorn app.main:app --reload` serves all endpoints; tests pass;
 Swagger docs at `/docs` show correct schemas.
 
+**Phase 4 progress log** (append-only; tick off as each task completes):
+- [x] `backend/app` scaffold .......................... DONE 2026-12-13:
+  config.py (repo-root .env: DB/model/summary paths, H3 res, thresholds,
+  BOUNDARY_SOURCE, FRONTEND_ORIGIN — same keys as ml/src/config, no code
+  sharing), db.py (engine check_same_thread=False + PRAGMA query_only=ON
+  event = enforced read-only; SQLAlchemy 2.1 Session has NO read_only kwarg
+  — discovered by test), models.py (exact §4 tables incl. composite PK +
+  year,risk_level index; no geometry columns), schemas.py (PredictRequest
+  lat/lon/year bounds -> 422); NO pyproj, NO pandas, zero ml/ imports
+- [x] `backend/app/services/inference.py` ......... DONE 2026-12-13:
+  booster loaded ONCE in FastAPI lifespan; feature_order + dedup_mode from
+  model_versions.feature_order_json (never re-declared); num_iteration from
+  ml/models/train_summary.json (txt stores best trees only, best_iteration
+  not persisted — parity with pipeline); fallback = cell_features statics +
+  past_density() pure reimpl (cKDTree UTM 10 km, STRICT year<target,
+  dedup (lat,lon,source,year) first-occurrence set = pandas drop_duplicates
+  semantics, no pandas); top_factors via lightgbm pred_contrib (built-in
+  TreeSHAP — no shap dependency); CellOutsideGrid raised for non-grid cells
+- [x] `backend/app/services/geo.py` ............... DONE 2026-12-13:
+  risk rows -> FeatureCollection (geom_geojson parsed, boundary stamped
+  from config, top_factors parsed); conflict rows -> Point(lon,lat) per
+  RFC 7946; no spatial ops (§4)
+- [x] `backend/app/routers` + main.py ............. DONE 2026-12-13:
+  all 7 §5 endpoints — /health; /risk-map?year=&level= (default latest
+  year, unknown year 404, bad level 422); POST /predict (stored row or
+  §5 fallback for unobserved years, outside-grid 404); /explain/{cell_id}
+  (default cell's latest year, unknown cell 404, gap-year 404);
+  /conflicts?year_from=&year_to= (range 422); /hotspots?year=&limit=
+  (score desc, limit 1..1000, unknown year 404); /insights (comparison
+  null until Phase 6 + cached global SHAP over 145,380 rows);
+  CORS=FRONTEND_ORIGIN; errors JSON {detail}
+- [x] `backend/tests/test_api.py` ................. DONE 2026-12-13:
+  30 tests — every endpoint; invalid lat/lon/year 422 (5 parametrized),
+  unknown cell_id 404, outside-grid 404, gap-year 404; /risk-map == data/
+  predictions GeoJSON file (properties+geometry, 12,115); §7 PARITY:
+  30 sampled cell-years — fallback statics == features.parquet exact,
+  rebuilt density == stored, score abs<=1e-9 vs risk_cells; independent
+  brute-force density (no cKDTree) == inference for 25 cells x 3 years;
+  openapi.json lists all 7 paths + /docs 200; CORS header; +2 contract
+  tests = 32 backend
+- [x] verify: uvicorn --reload smoke + pytest ....... DONE 2026-12-13:
+  live `python -m uvicorn app.main:app --reload` from backend/ served all
+  7 endpoints (health/docs/openapi 7 paths/risk-map 682KB/predict
+  0.883769 critical/explain/conflicts/hotspots/insights global SHAP —
+  past_conflict_density mean|SHAP| 1.28 dominant/bad lat 422); full suite
+  38/38 (6 ml + 32 backend); cross-import grep empty; no pyproj
+
 ### Phase 5 — Frontend Dashboard
 Tasks: build inside the existing `frontend_hec` (read `node_modules/next/dist/docs/`
 first — Next 16 conventions differ): pages `/` (stats cards + links), `/map`,

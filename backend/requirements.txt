@@ -16,3 +16,8 @@ scipy==1.18.1
 
 # Testing (Phase 4 test checklist)
 pytest==9.2.0
+httpx==0.29.0            # FastAPI TestClient transport
+
+# §7 parity test: compares the /predict fallback against the pipeline's
+# canonical data/processed/features.parquet (same pin as ml/requirements.txt)
+pyarrow==26.0.1

@@ -105,7 +105,11 @@ python ml/src/predict.py             # 12 risk_{year}.geojson + DB upsert
 python ml/src/explain.py             # refill shap/top_factors after a rebuild
 python ml/src/verify_phase3.py       # Phase 3 Done-when gate
 
-.\run_backend.ps1                    # FastAPI (arrives in Phase 4)
+# Phase 4: backend API (run from backend/)
+cd backend
+uvicorn app.main:app --reload        # http://127.0.0.1:8000/docs (Swagger)
+
+.\run_backend.ps1                    # FastAPI wrapper (arrives in Phase 7)
 .\run_frontend.ps1                   # Next.js dev server (arrives in Phase 5)
 ```
 
@@ -129,9 +133,10 @@ files (`ml/models/`), GeoJSON (`data/predictions/`) and the SQLite DB
 ## Status
 
 Phases per `Agent.md` §6: **Phase 0 (audit & governance), Phase 1 (grid,
-features, labels, splits), Phase 2 (baseline model + naive hotspot baseline)
-and Phase 3 (prediction pipeline: GeoJSON + `risk_cells` + SHAP) complete**
-· Phase 4 (backend API) next · Phases 5–7 not started.
+features, labels, splits), Phase 2 (baseline model + naive hotspot baseline),
+Phase 3 (prediction pipeline) and Phase 4 (backend API — all 7 §5 endpoints,
+parity-tested fallback, Swagger at `/docs`) complete** · Phase 5 (frontend
+dashboard) next · Phases 6–7 not started.
 
 ## Limitations (read before interpreting any map)
 
