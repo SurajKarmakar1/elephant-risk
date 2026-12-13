@@ -357,6 +357,38 @@ check can miss); visual spot-check of 3 known conflict points (including the max
 location 26.847492, 92.746609) shows correct distances; and a quick map plot of the
 grid colored by label looks sane.
 
+**Phase 1 progress log** (append-only; tick off as each task completes):
+- [x] `ml/src/ingest.py` ................................ DONE 2026-12-13:
+  5116 → 5096 (9 zero-coords, 11 malformed, 0 missing-year — matches §4);
+  raw copy + adjudicated parquet + ingest_log.json + conflict_events
+  (5096 rows, utm_x/utm_y at ingest); 0 rows outside bbox
+- [x] `ml/src/grid.py` .................................. DONE 2026-12-13:
+  H3 res-8 polyfill of STUDY_BBOX via geo_to_cells → 12,115 cells,
+  all centroids inside bbox → data/processed/grid.parquet
+- [x] `ml/src/past_density.py` + `ml/src/features.py` ....... DONE 2026-12-13:
+  past_density.py = pure leakage-safe density fn (cKDTree, 10 km,
+  year STRICTLY <, dedup from config) — isolated for the leakage test.
+  features.py: OSM clip-to-bbox FIRST + STRtree nearest dist_*_km
+  (all 5 layers present, none dropped), DEM 4-tile mosaic -> UTM 30m
+  + Horn slope + zonal elev, WorldCover class-10 zonal forest_frac,
+  cell-major cross join 12,115 cells x 12 years = 145,380 rows ->
+  data/processed/features.parquet + features_log.json; cell_features
+  table (12,115 rows, §4 schema, dist_protected_area_km NULL for v1.1);
+  all events asserted inside grid; sanity: no NaN, 0<=dist<=bbox diag,
+  forest_frac in [0,1], slope in [0,90], density 2004=0 by definition
+- [ ] `ml/src/labels.py` — presence–background per §4: label=1 presence
+  cell-years; label=0 background sampled outside 5 km buffer of events
+  strictly before that year, matched to positives per year, seed from config;
+  unlabeled rows keep pd.NA (documented in docstring)
+- [ ] `ml/src/split.py` — spatial block = H3 res-4 parent; temporal split:
+  train 2004–2010 + 2019–2021, validate 2022, final test 2023 (untouched
+  until model decisions frozen) → `data/processed/splits.parquet`
+- [ ] `ml/tests/test_leakage.py` — inject synthetic future-year events,
+  assert past_conflict_density byte-for-byte unchanged
+- [ ] `ml/src/verify_phase1.py` — Done-when checks: distance sanity
+  (0 ≤ dist ≤ bbox diagonal in UTM), no NaNs, 3-point spot-check
+  (incl. max-repeat 26.847492, 92.746609), grid-by-label PNG plot
+
 ### Phase 2 — Baseline Model (+ naive hotspots baseline)
 Tasks: `train_lgbm.py` (MLflow logging incl. dedup mode + split definition; **early
 stopping uses the 2022 temporal validation set**; res-4 spatial-block CV within the
