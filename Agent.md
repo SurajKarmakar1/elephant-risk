@@ -422,6 +422,36 @@ save best model to `ml/models/lgbm_latest.txt` + metrics JSON.
 fails to beat) the naive hotspot baseline; metrics logged in MLflow; README records
 baseline numbers.
 
+**Phase 2 progress log** (append-only; tick off as each task completes):
+- [x] `ml/src/train_lgbm.py` ....................... DONE 2026-12-13:
+  LightGBM binary on 9 canonical features (order persisted to
+  train_summary.json), train split only (2,574 rows), early stopping on
+  2022 ONLY (best_iteration=30, patience 50), hyperparams fixed a priori
+  + seed 42 + deterministic/num_threads=1; MLflow run (SQLite backend in
+  ml/mlruns — MLflow 3.18 deprecated the file store) logs dedup_mode,
+  split_definition JSON, feature_order, 50 metrics, model artifact;
+  res-4 leave-one-block-out CV diagnostic = 6 valid folds pr_auc
+  0.51±0.48 (3 sparse folds at pos-rate noise), 3 blocks skipped for
+  zero train positives + logged; saves lgbm_latest.txt + train_summary.json
+- [x] `ml/src/evaluate.py` .......................... DONE 2026-12-13:
+  loads saved booster + canonical feature_order; metrics per held-out year
+  (2022/2023): PR-AUC, ROC-AUC, recall@top-10% (threshold-based, effective
+  share reported — honest under ties); per cohort regime-tagged
+  (HEC_2004_2010 in-sample only — no held-out years, export gap noted);
+  naive Chainey baseline = past_conflict_density ranking; **paired
+  bootstrap 95% CIs B=1000 seed 42 for ALL held-out metrics incl. the
+  lgbm−naive DIFFERENCE** (the honest "beats baseline" test); calibration
+  deciles + presence-background caveat; writes metrics_latest.json
+- [x] one command = `python ml/src/train_lgbm.py` .... DONE 2026-12-13:
+  trains → saves → evaluates inside one MLflow run; test 2023 read only
+  after fitting (never for tuning)
+- [x] README Phase 2 baseline numbers + honest verdict DONE 2026-12-13:
+  results table + "does not significantly beat naive on PR-AUC (diff CI
+  includes 0)" verdict, recall@top10% edge, design caveats, status section
+- [x] verify deterministic + MLflow params + pytest ... DONE 2026-12-13:
+  two consecutive runs → byte-identical metrics_latest.json; MLflow run has
+  dedup_mode + split_definition + feature_order (50 metrics); pytest 8/8
+
 ### Phase 3 — Prediction Pipeline
 Tasks: `predict.py` (score full grid for each observed year → GeoJSON + upsert into
 `risk_cells`; register row in `model_versions` including `feature_order_json` — the

@@ -1,0 +1,172 @@
+{
+  "date": "2026-12-13",
+  "model_file": "ml\\models\\lgbm_latest.txt",
+  "lightgbm_version": "4.7.0",
+  "seed": 42,
+  "dedup_mode": "deduped",
+  "feature_order": [
+    "dist_forest_km",
+    "dist_road_km",
+    "dist_rail_km",
+    "dist_water_km",
+    "dist_settlement_km",
+    "elev_m",
+    "slope_deg",
+    "forest_frac",
+    "past_conflict_density"
+  ],
+  "params": {
+    "objective": "binary",
+    "metric": "auc",
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "min_child_samples": 20,
+    "subsample": 0.9,
+    "colsample_bytree": 0.9,
+    "reg_lambda": 1.0,
+    "seed": 42,
+    "bagging_seed": 42,
+    "feature_fraction_seed": 42,
+    "deterministic": true,
+    "force_row_wise": true,
+    "num_threads": 1,
+    "verbosity": -1
+  },
+  "num_boost_round": 5000,
+  "early_stopping_rounds": 50,
+  "best_iteration": 30,
+  "split_definition": {
+    "train": [
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010,
+      2019,
+      2020,
+      2021
+    ],
+    "validate": [
+      2022
+    ],
+    "test": [
+      2023
+    ],
+    "early_stopping_on": "validate (2022) only",
+    "test_policy": "read by evaluate.py after fitting; never for tuning",
+    "spatial_block_res": 4
+  },
+  "rows": {
+    "train": {
+      "n": 2574,
+      "n_pos": 1287,
+      "n_bg": 1287
+    },
+    "validate": {
+      "n": 236,
+      "n_pos": 118,
+      "n_bg": 118
+    },
+    "test_untouched": {
+      "n": 134,
+      "n_pos": 67,
+      "n_bg": 67
+    }
+  },
+  "metrics": {
+    "train_in_sample": {
+      "pr_auc": 0.9966244762431025,
+      "roc_auc": 0.99628283311267,
+      "recall_at_top10pct": 0.2571872571872572,
+      "top10_effective_share": 0.1285936285936286
+    },
+    "valid_2022": {
+      "pr_auc": 0.9992661052858374,
+      "roc_auc": 0.9992099971272623,
+      "recall_at_top10pct": 0.3220338983050847,
+      "top10_effective_share": 0.16101694915254236
+    }
+  },
+  "spatial_block_cv": {
+    "folds": [
+      {
+        "block": "843c527ffffffff",
+        "n_train": 2256,
+        "n_test": 318,
+        "n_pos_test": 219,
+        "pr_auc": 0.9915229793510925,
+        "roc_auc": 0.9815737281490706
+      },
+      {
+        "block": "843ce1bffffffff",
+        "n_train": 2517,
+        "n_test": 57,
+        "n_pos_test": 1,
+        "pr_auc": 0.03571428571428571,
+        "roc_auc": 0.5178571428571428
+      },
+      {
+        "block": "843cec1ffffffff",
+        "n_train": 2280,
+        "n_test": 294,
+        "n_pos_test": 5,
+        "pr_auc": 0.04439477371774819,
+        "roc_auc": 0.7785467128027681
+      },
+      {
+        "block": "843cec5ffffffff",
+        "n_train": 2358,
+        "n_test": 216,
+        "n_pos_test": 1,
+        "pr_auc": 0.01818181818181818,
+        "roc_auc": 0.7534883720930232
+      },
+      {
+        "block": "843cec9ffffffff",
+        "n_train": 2281,
+        "n_test": 293,
+        "n_pos_test": 135,
+        "pr_auc": 0.9765670005450495,
+        "roc_auc": 0.9790670417252696
+      },
+      {
+        "block": "843cecdffffffff",
+        "n_train": 1514,
+        "n_test": 1060,
+        "n_pos_test": 926,
+        "pr_auc": 0.9915996266756445,
+        "roc_auc": 0.9405402791657265
+      }
+    ],
+    "skipped": [
+      {
+        "block": "843ce13ffffffff",
+        "reason": "single class in train-fold or held-out-fold",
+        "n_train": 2398,
+        "n_test": 176,
+        "n_pos_test": 0
+      },
+      {
+        "block": "843cec7ffffffff",
+        "reason": "single class in train-fold or held-out-fold",
+        "n_train": 2493,
+        "n_test": 81,
+        "n_pos_test": 0
+      },
+      {
+        "block": "843cecbffffffff",
+        "reason": "single class in train-fold or held-out-fold",
+        "n_train": 2495,
+        "n_test": 79,
+        "n_pos_test": 0
+      }
+    ],
+    "n_blocks_total": 9,
+    "pr_auc_mean": 0.5096634140309398,
+    "pr_auc_std": 0.4769882870326393,
+    "roc_auc_mean": 0.8251788794655002,
+    "roc_auc_std": 0.16492922993726833
+  }
+}
