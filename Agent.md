@@ -462,6 +462,43 @@ names to `risk_cells.top_factors_json`).
 **Done when:** GeoJSON files exist per year, DB rows loaded, spot-check of 3 known
 conflict locations shows elevated risk, `boundary` property present on every feature.
 
+**Phase 3 progress log** (append-only; tick off as each task completes):
+- [x] `ml/src/predict.py` ............................ DONE 2026-12-13:
+  creates risk_cells (PK cell_id+year+model_version, INDEX year,risk_level)
+  + model_versions (+feature_order_json) if missing; upserts model_versions
+  keyed by name=lgbm_latest (trained_at/dedup_mode/metrics_json/
+  artifact_path/feature_order_json from train_summary.json); scores full
+  grid x 12 years (145,380 rows, canonical order, num_iteration=30) ->
+  risk_score (6dp) + risk_level via config.risk_level; hex rings from
+  h3.cell_to_boundary (lng,lat swapped, closed, 6dp); 12 GeoJSON files with
+  properties cell_id/year/risk_score/risk_level/boundary
+  (=config.BOUNDARY_SOURCE)/top_factors; risk_cells upsert
+  ON CONFLICT DO UPDATE = idempotent (2nd run: same 145,380 rows,
+  model_versions still 1 row); levels low=107,465 moderate=17,513
+  high=5,136 critical=15,266
+- [x] `ml/src/explain.py` ............................ DONE 2026-12-13:
+  shap.TreeExplainer raw log-odds margin; full 9-entry list
+  [{feature,value,contribution}] (4dp/5dp, compact JSON) -> shap_json;
+  top-3 by |contribution| computed from the ROUNDED persisted values so
+  verifiers recompute identically; compute_shap() used by predict.py;
+  standalone CLI refills all 145,380 rows batched (20k — never per-row)
+  + patches GeoJSON top_factors; refill output re-verifies green
+- [x] `ml/src/verify_phase3.py` ...................... DONE 2026-12-13:
+  20/20 Done-when checks PASS — 12 files x 12,115 features; required props
+  + boundary==BOUNDARY_SOURCE on ALL 145,380; risk_level == config
+  thresholds; closed Polygon (lng,lat) in padded bbox (lat/lng-swap
+  catcher); full GeoJSON<->DB parity; DB 145,380 = 12,115x12;
+  feature_order_json == train_summary; shap 9-entry canonical list +
+  top-3 recompute + additivity sigmoid(base+sum)==risk_score
+  (max_err 7.36e-6 <= 1e-4) + values vs features.parquet (1,000 sample);
+  3 spot conflict cells 2023: 97.1%/97.7%/85.0 pctile, critical/critical/
+  high (need >=75% & high|critical)
+- [x] verify: pytest 8/8 + idempotent re-run .......... DONE 2026-12-13:
+  explain CLI refill -> verify still PASS (module == CLI output);
+  pytest 8/8; predict re-run keeps 145,380 rows / 1 model_versions row;
+  artifact sizes: DB 151 MB (shap_json is the bulk), predictions 60 MB
+  (both under data/, gitignored)
+
 ### Phase 4 — Backend API
 Tasks: FastAPI app per §5, SQLAlchemy models matching §4 schema, DB session
 (read-only usage; `check_same_thread=False`), inference service (loads LightGBM once

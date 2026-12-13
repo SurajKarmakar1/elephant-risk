@@ -100,6 +100,11 @@ python -m pytest ml/tests backend/tests -q   # leakage + contract tests
 python ml/src/train_lgbm.py          # includes evaluate.py at the end
 python ml/src/evaluate.py            # re-evaluate the frozen model only
 
+# Phase 3: score full grid -> GeoJSON + risk_cells (+ SHAP explanations)
+python ml/src/predict.py             # 12 risk_{year}.geojson + DB upsert
+python ml/src/explain.py             # refill shap/top_factors after a rebuild
+python ml/src/verify_phase3.py       # Phase 3 Done-when gate
+
 .\run_backend.ps1                    # FastAPI (arrives in Phase 4)
 .\run_frontend.ps1                   # Next.js dev server (arrives in Phase 5)
 ```
@@ -124,9 +129,9 @@ files (`ml/models/`), GeoJSON (`data/predictions/`) and the SQLite DB
 ## Status
 
 Phases per `Agent.md` §6: **Phase 0 (audit & governance), Phase 1 (grid,
-features, labels, splits) and Phase 2 (baseline model + naive hotspot
-baseline) complete** · Phase 3 (prediction pipeline) next · Phases 4–7 not
-started.
+features, labels, splits), Phase 2 (baseline model + naive hotspot baseline)
+and Phase 3 (prediction pipeline: GeoJSON + `risk_cells` + SHAP) complete**
+· Phase 4 (backend API) next · Phases 5–7 not started.
 
 ## Limitations (read before interpreting any map)
 
