@@ -175,8 +175,10 @@ SECTION 4 — ALREADY IN REPO (do NOT re-download)
       grid_analysis.csv (462 bins), year_summary.csv, statistical_summary.csv
 [x] Elephant Human Conflict EDA/hec_eda_plots/ ....... REMOVED 2026-12-13:
       7 PNG outputs deleted (nothing reads them; regenerate via EDA.py)
-[x] Kaziranga_HEC_Refocused_Presentation_Preview.pdf ........ scope deck
-[x] Kaziranga_HEC_Complete_Data_Analysis_and_Literature_Review.pdf ... audit deck
+[x] Kaziranga_HEC_*.pdf (2 capstone decks) ....... REMOVED 2026-12-13:
+      scope/audit content already distilled into Agent.md §1 framing rules +
+      §4 audit facts; all 17 literature references extracted to CITATIONS.md
+      before deletion (recoverable from git history)
 [x] Agent.md, .env.example, ml/requirements.txt,
       backend/requirements.txt, .gitignore
 [x] frontend_hec/ scaffold ................ Next 16 app source (app/, configs)

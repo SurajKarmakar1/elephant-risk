@@ -55,7 +55,8 @@ Beery 2021) and evaluated with blocked splits (Roberts 2017).
 elephant-risk/
 ├── Agent.md
 ├── .gitignore / README.md
-├── Kaziranga_HEC_*.pdf                  # capstone decks (scope + audit source)
+├── CITATIONS.md                        # literature refs (extracted from the
+│                                       # capstone decks before their removal)
 ├── Elephant Human Conflict EDA/         # existing EDA package (Phase 0 partially done)
 │   ├── EDA.py                           # 21-stage EDA pipeline
 │   ├── HEC_2018_2024_combined.csv       # raw input (5,116 rows)
@@ -334,6 +335,10 @@ loads from `.env`.
   outputs, ~950 KB — no code reads them; regenerate via EDA.py).
   KEPT: raw CSV (input), hec_eda_results/ (audit validates them),
   EDA.py (generates the results; provenance of the baseline) .. DONE
+- 2026-12-13 — repo cleanup: deleted both capstone PDF decks;
+  extracted all 17 literature references to `CITATIONS.md` first
+  (§9 pointer updated), scope/audit content already in §1 + §4;
+  raw CSV, results and EDA.py unaffected, audit still 30/30 .. DONE
 
 ### Phase 1 — Grid & Features
 Tasks: `ingest.py` (canonical rename + adjudication log), `grid.py` (H3 polyfill of
@@ -501,5 +506,5 @@ Naha et al. 2019 (HEC + MaxEnt + land-cover precedent, PLOS ONE) · Wilson et al
 bias + spatial holdout) · Phillips et al. 2006 (MaxEnt foundation) · Sitati et al. 2005
 (past-raiding history as a feature) · Roberts et al. 2017 (blocked CV) · Chainey et al.
 2008 (hotspot maps as testable forecasts) · Bhuyan et al. 2026 & Athira et al. 2026
-(Nagaon/Assam HEC patterns) — full citations in `Kaziranga_HEC_Complete_Data_Analysis_*
-.pdf` pp. 35–36.
+(Nagaon/Assam HEC patterns) — full citations in `CITATIONS.md` (extracted from
+the capstone decks 2026-12-13; the PDFs themselves were removed from the repo).
