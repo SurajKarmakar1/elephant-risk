@@ -173,7 +173,8 @@ SECTION 4 — ALREADY IN REPO (do NOT re-download)
 [x] Elephant Human Conflict EDA/EDA.py ...................... 21-stage EDA pipeline
 [x] Elephant Human Conflict EDA/hec_eda_results/ ............ cleaned_data.csv (5,096),
       grid_analysis.csv (462 bins), year_summary.csv, statistical_summary.csv
-[x] Elephant Human Conflict EDA/hec_eda_plots/ .............. 7 PNG plots
+[x] Elephant Human Conflict EDA/hec_eda_plots/ ....... REMOVED 2026-12-13:
+      7 PNG outputs deleted (nothing reads them; regenerate via EDA.py)
 [x] Kaziranga_HEC_Refocused_Presentation_Preview.pdf ........ scope deck
 [x] Kaziranga_HEC_Complete_Data_Analysis_and_Literature_Review.pdf ... audit deck
 [x] Agent.md, .env.example, ml/requirements.txt,

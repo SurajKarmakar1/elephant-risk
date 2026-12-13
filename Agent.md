@@ -59,8 +59,9 @@ elephant-risk/
 ├── Elephant Human Conflict EDA/         # existing EDA package (Phase 0 partially done)
 │   ├── EDA.py                           # 21-stage EDA pipeline
 │   ├── HEC_2018_2024_combined.csv       # raw input (5,116 rows)
-│   ├── hec_eda_results/                 # cleaned_data.csv, grid_analysis.csv, …
-│   └── hec_eda_plots/                   # 7 PNG plots
+│   └── hec_eda_results/                 # cleaned_data.csv, grid_analysis.csv, …
+│       (hec_eda_plots/ removed 2026-12-13 — PNG outputs, nothing reads them;
+│        regenerate via EDA.py if ever needed)
 ├── frontend_hec/                        # existing Next.js 16 app (Phase 5 target)
 │   ├── AGENTS.md                        # Next.js-specific rules — READ BEFORE FRONTEND WORK
 │   ├── app/ … (Next 16 conventions; docs in node_modules/next/dist/docs/)
@@ -329,6 +330,10 @@ loads from `.env`.
 - 2026-12-13 — `README.md`: cleaned row count, year gap, source
   cohorts, boundary status all documented + framing disclaimer,
   setup/commands, limitations ......................... DONE
+- 2026-12-13 — repo cleanup: deleted `hec_eda_plots/` (7 PNG
+  outputs, ~950 KB — no code reads them; regenerate via EDA.py).
+  KEPT: raw CSV (input), hec_eda_results/ (audit validates them),
+  EDA.py (generates the results; provenance of the baseline) .. DONE
 
 ### Phase 1 — Grid & Features
 Tasks: `ingest.py` (canonical rename + adjudication log), `grid.py` (H3 polyfill of
