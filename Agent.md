@@ -583,6 +583,15 @@ disclaimer.
 year filter re-fetches and updates via `setData()`, conflict toggle works, layers render
 against the bundled local-style offline fallback, and no console errors.
 
+**Phase 5 progress log** (append-only; implementation status):
+- 2026-12-13 — Next.js 16 app-router/client-component and data-fetching guides
+  reviewed; overview, `/map`, `/hotspots`, and `/insights` implemented with
+  FastAPI contract types, risk disclaimer, responsive navigation, SHAP summaries,
+  hotspot table route shortcut, client-only MapLibre import, year `setData()` updates,
+  conflict toggle, and bundled background-only offline style; OpenFreeMap Liberty
+  URL verified from the provider quick-start; `next build` passes. Browser map
+  interaction and console check not verified in this environment.
+
 ### Phase 6 — Spatial Diagnostics & Insights
 Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit
 flagged 0.01 rad ≈ 63.7 km as far too broad — Getis–Ord Gi*, annual grid recurrence)

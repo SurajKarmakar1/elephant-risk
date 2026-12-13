@@ -16,4 +16,4 @@ if (Test-Path $envFile) {
 
 Write-Host "Frontend -> http://localhost:3000" -ForegroundColor Cyan
 Set-Location (Join-Path $PSScriptRoot "frontend_hec")
-npm run dev
+npm.cmd run dev

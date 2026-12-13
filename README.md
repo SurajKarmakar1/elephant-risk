@@ -71,7 +71,7 @@ pip install -r ml/requirements.txt
 pip install -r backend/requirements.txt
 
 # 2. Frontend dependencies
-cd frontend_hec; npm install; cd ..
+cd frontend_hec; npm.cmd install; cd ..
 
 # 3. Local config (gitignored — never committed)
 Copy-Item .env.example .env
@@ -109,8 +109,8 @@ python ml/src/verify_phase3.py       # Phase 3 Done-when gate
 cd backend
 uvicorn app.main:app --reload        # http://127.0.0.1:8000/docs (Swagger)
 
-.\run_backend.ps1                    # FastAPI wrapper (arrives in Phase 7)
-.\run_frontend.ps1                   # Next.js dev server (arrives in Phase 5)
+.\run_backend.ps1                    # FastAPI wrapper
+.\run_frontend.ps1                   # Next.js dashboard at http://localhost:3000
 ```
 
 ## Repository layout
@@ -122,7 +122,7 @@ DOWNLOAD_AND_SETUP_TRACKER.txt
 Elephant Human Conflict EDA/   # raw CSV + existing EDA pipeline (descriptive baseline)
 ml/                       # Python pipeline: config, fetch scripts, audit (src/), models, mlruns/
 backend/                  # FastAPI app (Phase 4) — never imports ml/
-frontend_hec/             # Next.js 16 + MapLibre dashboard (Phase 5)
+frontend_hec/             # Next.js 16 + MapLibre dashboard
 data/                     # raw/external/processed/predictions + elephant.db (gitignored)
 ```
 
@@ -135,8 +135,11 @@ files (`ml/models/`), GeoJSON (`data/predictions/`) and the SQLite DB
 Phases per `Agent.md` §6: **Phase 0 (audit & governance), Phase 1 (grid,
 features, labels, splits), Phase 2 (baseline model + naive hotspot baseline),
 Phase 3 (prediction pipeline) and Phase 4 (backend API — all 7 §5 endpoints,
-parity-tested fallback, Swagger at `/docs`) complete** · Phase 5 (frontend
-dashboard) next · Phases 6–7 not started.
+parity-tested fallback, Swagger at `/docs`) complete** · Phase 5 frontend
+implementation complete (production build passes; browser interaction not
+verified) · Phase 6 model-comparison
+data is still pending from the backend · Phase 7 final report assets and cleanup
+remain.
 
 ## Limitations (read before interpreting any map)
 
