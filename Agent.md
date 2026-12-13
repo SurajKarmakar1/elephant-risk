@@ -314,6 +314,22 @@ district union** (OSM / GADM); port/validate the existing
 documents cleaned row count, year gap, source cohorts, and boundary status; config
 loads from `.env`.
 
+**Phase 0 progress log** (append-only; one line per completed task):
+- 2026-12-12 — folder tree, `.env`/`.gitignore`, `ml/src/config.py`,
+  riskColors.ts + contract test, run_*.ps1 scripts .............. DONE
+- 2026-12-12 — study boundary acquired (Nagaon+Sonitpur+Biswanath
+  district union, OSM/Nominatim, 5096/5096 = 100% coverage) ...... DONE
+- 2026-12-12 — all data downloads (boundary, OSM 5 layers, DEM 4
+  tiles, WorldCover 4 tiles; ~570 MB, acquisition.json each) .... DONE
+- 2026-12-13 — audit report: `python ml/src/audit.py` writes
+  `AUDIT_REPORT.md`; 22/22 §4 facts + 8/8 EDA-output checks
+  reproduced by code; includes duplicate-adjudication report
+  (2663 repeats / decision + rationale) and year/source coverage
+  report (12 years, 2011–2018 gap, 2 cohorts) .................. DONE
+- 2026-12-13 — `README.md`: cleaned row count, year gap, source
+  cohorts, boundary status all documented + framing disclaimer,
+  setup/commands, limitations ......................... DONE
+
 ### Phase 1 — Grid & Features
 Tasks: `ingest.py` (canonical rename + adjudication log), `grid.py` (H3 polyfill of
 study bbox), `features.py` (download/prepare OSM + DEM + WorldCover layers into
