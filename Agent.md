@@ -376,18 +376,36 @@ grid colored by label looks sane.
   table (12,115 rows, §4 schema, dist_protected_area_km NULL for v1.1);
   all events asserted inside grid; sanity: no NaN, 0<=dist<=bbox diag,
   forest_frac in [0,1], slope in [0,90], density 2004=0 by definition
-- [ ] `ml/src/labels.py` — presence–background per §4: label=1 presence
-  cell-years; label=0 background sampled outside 5 km buffer of events
-  strictly before that year, matched to positives per year, seed from config;
-  unlabeled rows keep pd.NA (documented in docstring)
-- [ ] `ml/src/split.py` — spatial block = H3 res-4 parent; temporal split:
-  train 2004–2010 + 2019–2021, validate 2022, final test 2023 (untouched
-  until model decisions frozen) → `data/processed/splits.parquet`
-- [ ] `ml/tests/test_leakage.py` — inject synthetic future-year events,
-  assert past_conflict_density byte-for-byte unchanged
-- [ ] `ml/src/verify_phase1.py` — Done-when checks: distance sanity
-  (0 ≤ dist ≤ bbox diagonal in UTM), no NaNs, 3-point spot-check
-  (incl. max-repeat 26.847492, 92.746609), grid-by-label PNG plot
+- [x] `ml/src/labels.py` ............................... DONE 2026-12-13:
+  presence-background per §4: 1,472 presence cell-years (label=1),
+  matched 1,472 background (label=0, outside 5 km buffer of events with
+  year STRICTLY < target, ascending years, seed 42 — deterministic);
+  142,436 rows stay pd.NA (unlabeled, never "verified negatives");
+  eligible pool 8,889-12,028 cells/year (buffer never starves);
+  labels_log.json records seed + dedup_mode + per-year counts
+- [x] `ml/src/split.py` .................................. DONE 2026-12-13:
+  temporal split frozen: train 2004-2010+2019-2021 (121,150 rows /
+  2,574 labeled), validate 2022 (236 labeled, early stopping), test
+  2023 (134 labeled, FINAL — untouched until decisions frozen);
+  spatial_block = H3 res-4 parent (9 blocks) from cell_id only ->
+  data/processed/splits.parquet + splits_log.json; labeled sums to
+  2,944 = labels output ✓
+- [x] `ml/tests/test_leakage.py` ...................... DONE 2026-12-13:
+  6 tests PASS: synthetic <=vs< guard (event ON target year must not
+  count), future events zero-contribute, 2004 all-zeros, dedup modes
+  differ (1 vs 2), unknown mode fails loud; GATE: stored 2021 density
+  recomputes byte-for-byte, then 200 synthetic future events injected
+  (year==2021, 2022, 2099, placed on real centroids) -> still
+  byte-for-byte identical. conftest.py puts ml/src on sys.path
+- [x] `ml/src/verify_phase1.py` ....................... DONE 2026-12-13:
+  21/21 Done-when checks PASS: shape 145,380 = 12,115x12, required cols,
+  0 NaN outside label, no inf, no dropped layers, 0<=dist<=138.1 km
+  diagonal (UTM), label {0,1,NA} 1472/1472/142436, per-year bg==pos ==
+  labels_log, splits 1:1 + frozen buckets (test==2023), 9 blocks,
+  conflict_events 5,096 + cell_features 12,115 in DB, 3-point spot-check
+  (max-repeat/first/northernmost: independent point-vs-cell distances
+  max |diff| 0.108-0.383 km <= hex tolerance, each a presence cell),
+  grid-by-label PNG written + visually verified sane
 
 ### Phase 2 — Baseline Model (+ naive hotspots baseline)
 Tasks: `train_lgbm.py` (MLflow logging incl. dedup mode + split definition; **early
