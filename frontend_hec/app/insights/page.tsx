@@ -15,7 +15,7 @@ export default function InsightsPage() {
   }, []);
   const chartData = data ? Object.entries(data.shap_summary.mean_abs_shap).sort((a, b) => b[1] - a[1]).map(([feature, value]) => ({ feature: feature.replaceAll("_", " "), value })) : [];
   return <main className="page-content">
-    <PageHeading eyebrow="MODEL TRANSPARENCY · { EXPLAINABILITY }" title="Understand the ranking." description="See which input features most shaped the model’s relative landscape scores." />
+    <PageHeading eyebrow="MODEL TRANSPARENCY · EXPLAINABILITY" title="Understand the ranking." description="See which input features most shaped the model’s relative landscape scores." />
     <Disclaimer />
     {error ? <ErrorBlock message={error} /> : !data ? <LoadingBlock label="Loading model diagnostics" /> : <>
       <section className="insight-cards"><article className="stat-card"><div className="stat-top"><span>EXPLAINED CELL-YEARS</span><span className="stat-glyph green">✳</span></div><div className="stat-value">{data.shap_summary.n_cell_years.toLocaleString()}</div><div className="stat-foot">{data.shap_summary.scope}</div></article><article className="stat-card"><div className="stat-top"><span>TOP CONTRIBUTING FEATURE</span><span className="mini-badge orange">GLOBAL SUMMARY</span></div><div className="stat-value stat-feature">{chartData[0]?.feature ?? "—"}</div><div className="stat-foot">Mean absolute SHAP · {chartData[0]?.value.toFixed(3)}</div></article><article className="stat-card"><div className="stat-top"><span>MODEL COMPARISON</span><span className="mini-badge neutral">PHASE 6 DATA PENDING</span></div><div className="stat-value">—</div><div className="stat-foot">Baseline comparison is not yet served by the API.</div></article></section>

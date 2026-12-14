@@ -591,6 +591,14 @@ against the bundled local-style offline fallback, and no console errors.
   conflict toggle, and bundled background-only offline style; OpenFreeMap Liberty
   URL verified from the provider quick-start; `next build` passes. Browser map
   interaction and console check not verified in this environment.
+- 2026-12-14 — review + hardening: pytest 38/38, `gen_risk_colors.py --check`
+  OK, eslint 0 problems (vendored public/maplibre-gl-worker.mjs ignored),
+  `next build` passes (4 routes static), live smoke of all four pages 200 with
+  disclaimer + shell; browser interaction manually confirmed by author.
+  Fixes applied: map fill-color now reads RISK_COLORS from riskColors.ts
+  (was a hardcoded duplicate of the same hex values), hotspots footer is
+  year-conditional (was claiming "2023 · 119 rows" for every year), literal
+  `{ … }` artifacts removed from all four page eyebrows.
 
 ### Phase 6 — Spatial Diagnostics & Insights
 Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit

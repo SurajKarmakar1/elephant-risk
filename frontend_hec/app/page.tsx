@@ -24,7 +24,7 @@ export default function Home() {
   const priority = counts.find((x) => x.level === "high")!.count + counts.find((x) => x.level === "critical")!.count;
 
   return <main className="page-content overview-page">
-    <PageHeading eyebrow="LANDSCAPE OVERVIEW · { KAZIRANGA REGION }" title="Conflict priority, made visible." description="Explore the places where historical conflict patterns and landscape conditions point to higher field verification priority." action={<span className="year-pill"><span /> LATEST SCORED YEAR&nbsp; <strong>{year}</strong></span>} />
+    <PageHeading eyebrow="LANDSCAPE OVERVIEW · KAZIRANGA REGION" title="Conflict priority, made visible." description="Explore the places where historical conflict patterns and landscape conditions point to higher field verification priority." action={<span className="year-pill"><span /> LATEST SCORED YEAR&nbsp; <strong>{year}</strong></span>} />
     <Disclaimer />
     {error ? <ErrorBlock message={error} /> : !data ? <LoadingBlock /> : <>
       <section className="stats-grid" aria-label="Risk map summary">

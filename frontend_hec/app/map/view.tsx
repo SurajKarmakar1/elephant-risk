@@ -33,7 +33,7 @@ export default function MapDashboard() {
 
   const installLayers = (map: MapLibreMap) => {
     if (!map.getSource("risk")) map.addSource("risk", { type: "geojson", data: dataRef.current ?? { type: "FeatureCollection", features: [] } });
-    if (!map.getLayer("risk-fill")) map.addLayer({ id: "risk-fill", type: "fill", source: "risk", paint: { "fill-color": ["match", ["get", "risk_level"], "low", "#22c55e", "moderate", "#eab308", "high", "#f97316", "critical", "#dc2626", "#94a3b8"], "fill-opacity": 0.48 } });
+    if (!map.getLayer("risk-fill")) map.addLayer({ id: "risk-fill", type: "fill", source: "risk", paint: { "fill-color": ["match", ["get", "risk_level"], "low", RISK_COLORS.low, "moderate", RISK_COLORS.moderate, "high", RISK_COLORS.high, "critical", RISK_COLORS.critical, "#94a3b8"], "fill-opacity": 0.48 } });
     if (!map.getLayer("risk-outline")) map.addLayer({ id: "risk-outline", type: "line", source: "risk", paint: { "line-color": "#fffdf8", "line-width": 0.75, "line-opacity": 0.68 } });
     if (!map.getSource("conflicts")) map.addSource("conflicts", { type: "geojson", data: conflictsRef.current ?? { type: "FeatureCollection", features: [] } });
     if (!map.getLayer("conflict-points")) map.addLayer({ id: "conflict-points", type: "circle", source: "conflicts", layout: { visibility: showConflictsRef.current ? "visible" : "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 4], "circle-color": "#183c32", "circle-stroke-color": "#fffdf8", "circle-stroke-width": 1, "circle-opacity": 0.82 } });
@@ -118,7 +118,7 @@ export default function MapDashboard() {
 
   const isLoading = loadedYear !== year;
   return <main className="page-content map-page">
-    <PageHeading eyebrow="SPATIAL EXPLORER · { CELL LEVEL }" title="Risk map" description="Explore relative priority across the landscape. Select a hexagon to inspect its cell-level explanation." action={<label className="select-wrap"><span>YEAR</span><select value={year} onChange={(e) => { setDataError(""); setYear(Number(e.target.value)); setDetail(null); }} aria-label="Risk map year">{YEARS.map((y) => <option key={y}>{y}</option>)}</select><b>⌄</b></label>} />
+    <PageHeading eyebrow="SPATIAL EXPLORER · CELL LEVEL" title="Risk map" description="Explore relative priority across the landscape. Select a hexagon to inspect its cell-level explanation." action={<label className="select-wrap"><span>YEAR</span><select value={year} onChange={(e) => { setDataError(""); setYear(Number(e.target.value)); setDetail(null); }} aria-label="Risk map year">{YEARS.map((y) => <option key={y}>{y}</option>)}</select><b>⌄</b></label>} />
     <Disclaimer />
     {dataError ? <ErrorBlock message={dataError} /> : <section className="map-workspace"><div className="map-toolbar"><div className="map-toolbar-left"><span className="map-data-dot" /><strong>{isLoading ? "Updating cells…" : `${cellCount.toLocaleString()} scored cells`}</strong><span className="toolbar-divider" /><span>{year} cell-year layer</span></div><label className={`toggle-control ${showConflicts ? "checked" : ""}`}><input type="checkbox" checked={showConflicts} onChange={(e) => setShowConflicts(e.target.checked)} /><span className="toggle-track" /><span>Historical conflict records</span></label></div>
       <div className="map-stage"><div ref={mapHost} className="map-canvas" aria-label="Interactive risk map" />

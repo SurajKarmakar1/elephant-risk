@@ -136,10 +136,9 @@ Phases per `Agent.md` §6: **Phase 0 (audit & governance), Phase 1 (grid,
 features, labels, splits), Phase 2 (baseline model + naive hotspot baseline),
 Phase 3 (prediction pipeline) and Phase 4 (backend API — all 7 §5 endpoints,
 parity-tested fallback, Swagger at `/docs`) complete** · Phase 5 frontend
-implementation complete (production build passes; browser interaction not
-verified) · Phase 6 model-comparison
-data is still pending from the backend · Phase 7 final report assets and cleanup
-remain.
+dashboard complete (build + lint green, all four pages verified in browser) ·
+Phase 6 next (model-comparison data still pending from the backend) ·
+Phase 7 final report assets and cleanup remain.
 
 ## Limitations (read before interpreting any map)
 
