@@ -1,0 +1,6 @@
+{
+  "version": 8,
+  "name": "Offline neutral background",
+  "sources": {},
+  "layers": [{ "id": "background", "type": "background", "paint": { "background-color": "#e9eee9" } }]
+}
