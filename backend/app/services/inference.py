@@ -154,10 +154,14 @@ class InferenceService:
     def predict(self, lat: float, lon: float, year: int) -> ScoredCell:
         cell_id = self.resolve_cell(lat, lon)
         with SessionLocal() as s:
+            lgbm_version_id = s.scalar(
+                select(ModelVersion.id).where(ModelVersion.name == "lgbm_latest")
+            )
             row = s.scalars(
                 select(RiskCell).where(
                     RiskCell.cell_id == cell_id,
                     RiskCell.year == year,
+                    RiskCell.model_version == lgbm_version_id,
                 )
             ).first()
             if row is not None:

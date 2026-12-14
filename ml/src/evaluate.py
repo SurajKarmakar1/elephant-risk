@@ -52,6 +52,7 @@ import lightgbm as lgb  # noqa: E402
 import mlflow  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+import joblib  # noqa: E402
 from sklearn.metrics import average_precision_score, roc_auc_score  # noqa: E402
 
 import config  # ml/src/ on sys.path when run as a script
@@ -59,6 +60,7 @@ import config  # ml/src/ on sys.path when run as a script
 MODEL_PATH = config.ML_MODELS_DIR / "lgbm_latest.txt"
 SUMMARY_PATH = config.ML_MODELS_DIR / "train_summary.json"
 METRICS_PATH = config.ML_MODELS_DIR / "metrics_latest.json"
+BENCHMARK_MODELS_PATH = config.ML_MODELS_DIR / "benchmark_models.joblib"
 
 HELD_OUT_SPLITS = ("validate", "test")
 TOP_FRAC = 0.10
@@ -128,7 +130,7 @@ def bootstrap_ci(y_true, scores: dict[str, np.ndarray],
     base = "naive" if "naive" in names else names[-1]
     keys = ("pr_auc", "roc_auc", "recall_at_top10pct")
     acc = {m: {k: [] for k in keys} for m in names}
-    diff = {k: [] for k in keys}
+    diff = {m: {k: [] for k in keys} for m in names if m != base}
     for _ in range(n_boot):
         idx = rng.integers(0, n, n)
         yb = y[idx]
@@ -139,7 +141,7 @@ def bootstrap_ci(y_true, scores: dict[str, np.ndarray],
             for k in keys:
                 acc[m][k].append(ms[m][k])
                 if m != base:
-                    diff[k].append(ms[m][k] - ms[base][k])
+                    diff[m][k].append(ms[m][k] - ms[base][k])
 
     def _ci(vals: list[float]) -> list[float]:
         return [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
@@ -150,8 +152,13 @@ def bootstrap_ci(y_true, scores: dict[str, np.ndarray],
         "paired": True,
         "models": {m: {k: _ci(v) for k, v in acc[m].items()} for m in names},
     }
-    if diff and any(diff.values()):
-        out["diff_lgbm_minus_naive"] = {k: _ci(v) for k, v in diff.items()}
+    if diff:
+        out["diff_vs_naive"] = {
+            m: {k: _ci(v) for k, v in metrics.items()}
+            for m, metrics in diff.items()
+        }
+        if "lgbm" in diff:
+            out["diff_lgbm_minus_naive"] = out["diff_vs_naive"]["lgbm"]
     return out
 
 
@@ -207,8 +214,14 @@ def run_evaluation() -> dict:
     lab["score_lgbm"] = booster.predict(
         lab[features], num_iteration=best_iter
     )
+    benchmark_meta = None
+    if BENCHMARK_MODELS_PATH.is_file():
+        benchmark = joblib.load(BENCHMARK_MODELS_PATH)
+        for name, estimator in benchmark["models"].items():
+            lab[f"score_{name}"] = estimator.predict_proba(lab[features])[:, 1]
+        benchmark_meta = benchmark.get("metadata")
     lab["score_naive"] = lab["past_conflict_density"].astype(float)
-    models = ("lgbm", "naive")
+    models = tuple(["lgbm", *(benchmark["models"].keys() if benchmark_meta else []), "naive"])
 
     # --- per held-out year ------------------------------------------------
     held_out: dict[str, dict] = {}
@@ -267,6 +280,7 @@ def run_evaluation() -> dict:
     evaluation = {
         "date": date.today().isoformat(),
         "model_file": str(MODEL_PATH.relative_to(config.REPO_ROOT)),
+        "benchmark_models": benchmark_meta,
         "best_iteration_used": best_iter,
         "baseline_definition": (
             "naive_hotspot = past_conflict_density ranking "
@@ -301,9 +315,10 @@ def run_evaluation() -> dict:
                 for k, (lo, hi) in mets.items():
                     flat[f"held_out/{y_str}/{m}/{k}_ci_low"] = lo
                     flat[f"held_out/{y_str}/{m}/{k}_ci_high"] = hi
-            for k, (lo, hi) in e.get("diff_lgbm_minus_naive", {}).items():
-                flat[f"held_out/{y_str}/diff_lgbm_minus_naive/{k}_ci_low"] = lo
-                flat[f"held_out/{y_str}/diff_lgbm_minus_naive/{k}_ci_high"] = hi
+            for model_name, metrics in e.get("diff_vs_naive", {}).items():
+                for k, (lo, hi) in metrics.items():
+                    flat[f"held_out/{y_str}/diff_{model_name}_minus_naive/{k}_ci_low"] = lo
+                    flat[f"held_out/{y_str}/diff_{model_name}_minus_naive/{k}_ci_high"] = hi
         cv = summary.get("spatial_block_cv") or {}
         if cv.get("pr_auc_mean") is not None:
             flat["spatial_block_cv/pr_auc_mean"] = float(cv["pr_auc_mean"])
@@ -326,7 +341,9 @@ def _print_report(summary: dict, ev: dict) -> None:
            f"{'pr_auc':>7} {'roc_auc':>7} {'recall@10%':>11} {'share':>6}")
     print(hdr)
     for y_str, e in sorted(ev["held_out_by_year"].items()):
-        for m in ("lgbm", "naive"):
+        for m in e.keys():
+            if m in {"split", "n_pos", "n_bg"}:
+                continue
             d = e[m]
             print(f"  {y_str:>5} {e['split']:>9} {e['n_pos']:>6} {m:>7} "
                   f"{d['pr_auc']:>7.3f} {d['roc_auc']:>7.3f} "
@@ -336,15 +353,15 @@ def _print_report(summary: dict, ev: dict) -> None:
     print("\nbootstrap 95% CI (paired, B=1000)")
     print(f"  {'year':>5} {'model':>11} {'metric':>20} {'low':>7} {'high':>7}")
     for y_str, e in sorted(ev["bootstrap_95ci"].items()):
-        for m in ("lgbm", "naive"):
+        for m in e["models"]:
             for k, (lo, hi) in e["models"][m].items():
                 print(f"  {y_str:>5} {m:>11} {k:>20} {lo:>7.3f} {hi:>7.3f}")
-        for k, (lo, hi) in e.get("diff_lgbm_minus_naive", {}).items():
-            verdict = ("LightGBM BEATS baseline" if lo > 0 else
-                       "baseline better" if hi < 0 else
-                       "indistinguishable")
-            print(f"  {y_str:>5} {'lgbm-naive':>11} {k:>20} "
-                  f"{lo:>7.3f} {hi:>7.3f}  -> {verdict}")
+        for model_name, metrics in e.get("diff_vs_naive", {}).items():
+            for k, (lo, hi) in metrics.items():
+                verdict = (f"{model_name} beats baseline" if lo > 0 else
+                           "baseline better" if hi < 0 else "indistinguishable")
+                print(f"  {y_str:>5} {model_name + '-naive':>11} {k:>20} "
+                      f"{lo:>7.3f} {hi:>7.3f}  -> {verdict}")
 
     print("\nper cohort (regime-tagged — in-sample is optimistic)")
     for cohort, entry in ev["per_cohort"].items():
@@ -355,7 +372,9 @@ def _print_report(summary: dict, ev: dict) -> None:
                       + (f" ({entry.get('note', '')})" if regime == "held_out"
                          else ""))
                 continue
-            for m in ("lgbm", "naive"):
+            for m in ("lgbm", "logistic_regression", "random_forest", "naive"):
+                if m not in blk:
+                    continue
                 d = blk[m]
                 print(f"  {cohort} / {regime:>9} / {m:>5}: "
                       f"pr_auc={d['pr_auc']:.3f} roc_auc={d['roc_auc']:.3f} "

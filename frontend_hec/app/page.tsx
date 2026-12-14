@@ -1,4 +1,7 @@
-import { Disclaimer } from "./components/AppShell";
+"use client";
+
+import { useState } from "react";
+import type { MapModel } from "../lib/api";
 import OverviewSection from "./components/OverviewSection";
 import MapSection from "./map/view";
 import HotspotsSection from "./components/HotspotsSection";
@@ -11,31 +14,26 @@ import InsightsSection from "./components/InsightsSection";
  * The risk map leads the page.
  */
 export default function Home() {
+  const [model, setModel] = useState<MapModel>("lgbm");
   return (
     <>
-      <main className="page-content">
-        <Disclaimer />
-
+      <main className="mx-auto min-w-0 w-full max-w-6xl flex-1 px-4 py-7 md:px-10 md:py-9">
         <div id="map">
-          <MapSection />
+          <MapSection model={model} onModelChange={setModel} />
         </div>
 
-        <div className="section-block" id="overview">
-          <OverviewSection />
+        <div className="mt-11 scroll-mt-5" id="overview">
+          <OverviewSection model={model} />
         </div>
 
-        <div className="section-block" id="hotspots">
-          <HotspotsSection />
+        <div className="mt-11 scroll-mt-5" id="hotspots">
+          <HotspotsSection model={model} />
         </div>
 
-        <div className="section-block" id="insights">
-          <InsightsSection />
+        <div className="mt-11 scroll-mt-5" id="insights">
+          <InsightsSection model={model} />
         </div>
       </main>
-      <footer className="site-footer">
-        <span>HEC LANDSCAPE PRIORITY · KAZIRANGA-INFLUENCED REGION</span>
-        <span>For field verification planning</span>
-      </footer>
     </>
   );
 }

@@ -1,6 +1,6 @@
 # Phase 0 Audit Report — Elephant Risk Assessment (Kaziranga HEC)
 
-Generated: 2026-12-13 by `ml/src/audit.py` — **every number below is computed from the raw CSV at run time**, then compared against the expected values quoted in `Agent.md` §4.
+Generated: 2026-12-14 by `ml/src/audit.py` — **every number below is computed from the raw CSV at run time**, then compared against the expected values quoted in `Agent.md` §4.
 
 - Raw input: `Elephant Human Conflict EDA\HEC_2018_2024_combined.csv` (5,116 rows, 4 columns: `latitudeDD, LongitudeD, HEC_Source, Year`)
 - Adjudicated: 5,096 rows (raw rows are never deleted in place; every exclusion is categorised below — §3 rule 5)
@@ -106,3 +106,14 @@ Source: `Elephant Human Conflict EDA/hec_eda_results/` (cleaned_data, statistica
 **PASS — all checks green** (22/22 audit facts, 8/8 EDA checks).
 
 Scope note: scores produced later in this project are *relative risk rankings for field priority*, not calibrated attack probabilities; data is presence-only (reported incidents, no verified conflict-free cells).
+
+## 8. Frontend phase audit — 2026-12-14
+
+This implementation check is separate from the Phase 0 dataset facts above.
+
+- **Phase status:** Phase 5 frontend complete. One `/` route combines overview metrics, a MapLibre risk map, a ranked hotspot table, and SHAP insights.
+- **Lint:** `npm.cmd run lint` — PASS.
+- **Production build:** `next build` — PASS; TypeScript completed and `/` was statically prerendered.
+- **Current UI:** component-level Tailwind styling, shared shadcn select/table, responsive map/details panel, differentiated typography, and green/yellow/orange/red low-to-critical badges.
+- **Copy:** repeated disclaimer and non-analytical card/chart prose removed; full data and interpretation limits remain in the project README.
+- **Audit boundary:** lint and production compilation were verified; no live-backend browser smoke test was repeated in this pass.

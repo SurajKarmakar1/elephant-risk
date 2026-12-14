@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 
 from app import config
 from app.db import SessionLocal
-from app.models import ConflictEvent, RiskCell
+from app.models import ConflictEvent, ModelVersion, RiskCell
 from app.schemas import (
     ConflictFeatureCollection,
     FeatureCollection,
@@ -32,9 +32,9 @@ from app.services.inference import CellOutsideGrid, inference
 router = APIRouter()
 
 INSIGHTS_CAVEAT = (
-    "mean |SHAP| on the raw log-odds margin: relative contribution shapes "
-    "for ranking, not calibrated attack probabilities; background cells are "
-    "sampled pseudo-absences, never verified negatives"
+    "Feature influence method depends on the selected model; values describe "
+    "ranking behavior, not calibrated attack probabilities. Background cells "
+    "are sampled pseudo-absences, never verified negatives."
 )
 _shap_summary_cache: ShapSummary | None = None
 
@@ -50,24 +50,37 @@ def health() -> HealthResponse:
 def risk_map(
     year: int | None = Query(None, ge=2000, le=2100,
                              description="default: latest scored year"),
+    model: str = Query("lgbm", description="lgbm|logistic_regression|random_forest"),
     level: str | None = Query(None,
                               description="low|moderate|high|critical filter"),
 ) -> dict[str, Any]:
+    model_versions = {
+        "lgbm": "lgbm_latest",
+        "logistic_regression": "logistic_regression_latest",
+        "random_forest": "random_forest_latest",
+    }
+    if model not in model_versions:
+        raise HTTPException(422, f"invalid model {model!r}; must be one of {tuple(model_versions)}")
     if level is not None and level not in config.RISK_LEVELS:
         raise HTTPException(
             422, f"invalid level {level!r}; must be one of {config.RISK_LEVELS}"
         )
     with SessionLocal() as s:
+        version = s.scalar(select(ModelVersion).where(ModelVersion.name == model_versions[model]))
+        if version is None:
+            raise HTTPException(404, f"no map scores for model {model!r}; run python ml/src/score_benchmark_maps.py")
         if year is None:
-            year = s.scalar(select(func.max(RiskCell.year)))
+            year = s.scalar(select(func.max(RiskCell.year)).where(RiskCell.model_version == version.id))
             if year is None:
                 raise HTTPException(404, "no risk data — run ml/src/predict.py")
         n_year = s.scalar(
-            select(func.count()).where(RiskCell.year == year)
+            select(func.count()).where(RiskCell.year == year,
+                                       RiskCell.model_version == version.id)
         )
         if not n_year:
             raise HTTPException(404, f"no risk data for year {year}")
-        q = select(RiskCell).where(RiskCell.year == year)
+        q = select(RiskCell).where(RiskCell.year == year,
+                                   RiskCell.model_version == version.id)
         if level is not None:
             q = q.where(RiskCell.risk_level == level)
         rows = s.scalars(q.order_by(RiskCell.cell_id)).all()
@@ -92,28 +105,46 @@ def predict(req: PredictRequest) -> PredictResponse:
 
 
 @router.get("/explain/{cell_id}", response_model=list[ShapEntry],
-           summary="Full SHAP factor list for one cell-year")
+           summary="Cell contributions for the selected supported model")
 def explain(
     cell_id: str,
     year: int | None = Query(None, ge=2000, le=2100,
                              description="default: cell's latest year"),
+    model: str = Query("lgbm", description="lgbm|logistic_regression|random_forest"),
 ) -> list[dict[str, Any]]:
+    model_versions = {
+        "lgbm": "lgbm_latest",
+        "logistic_regression": "logistic_regression_latest",
+        "random_forest": "random_forest_latest",
+    }
+    if model not in model_versions:
+        raise HTTPException(422, f"invalid model {model!r}; must be one of {tuple(model_versions)}")
+    if model == "random_forest":
+        raise HTTPException(404, "Random Forest map uses global feature importance; no per-cell contributions are stored")
     with SessionLocal() as s:
+        lgbm_version = s.scalar(
+            select(ModelVersion).where(ModelVersion.name == model_versions[model])
+        )
+        if lgbm_version is None:
+            raise HTTPException(404, "LightGBM explanations are not available")
         if year is None:
             year = s.scalar(
                 select(func.max(RiskCell.year)).where(
-                    RiskCell.cell_id == cell_id
+                    RiskCell.cell_id == cell_id,
+                    RiskCell.model_version == lgbm_version.id,
                 )
             )
             if year is None:
                 raise HTTPException(404, f"unknown cell_id {cell_id!r}")
         row = s.scalars(
             select(RiskCell).where(RiskCell.cell_id == cell_id,
-                                   RiskCell.year == year)
+                                   RiskCell.year == year,
+                                   RiskCell.model_version == lgbm_version.id)
         ).first()
         if row is None:
             known = s.scalar(
-                select(func.count()).where(RiskCell.cell_id == cell_id)
+                select(func.count()).where(RiskCell.cell_id == cell_id,
+                                           RiskCell.model_version == lgbm_version.id)
             )
             if not known:
                 raise HTTPException(404, f"unknown cell_id {cell_id!r}")
@@ -123,8 +154,8 @@ def explain(
         shap_json = row.shap_json
     if not shap_json:
         raise HTTPException(
-            404, f"no SHAP stored for {cell_id!r} year {year} "
-                 "— re-run python ml/src/predict.py"
+            404, f"no cell contributions stored for {cell_id!r} year {year} "
+                 f"for model {model!r}"
         )
     return json.loads(shap_json)
 
@@ -155,23 +186,44 @@ def hotspots(
     year: int | None = Query(None, ge=2000, le=2100,
                              description="default: latest scored year"),
     limit: int = Query(20, ge=1, le=1000),
+    model: str = Query("lgbm", description="lgbm|logistic_regression|random_forest"),
 ) -> dict[str, Any]:
+    model_versions = {
+        "lgbm": ("lgbm_latest", "cell_contribution"),
+        "logistic_regression": ("logistic_regression_latest", "cell_contribution"),
+        "random_forest": ("random_forest_latest", "global_feature_importance"),
+    }
+    if model not in model_versions:
+        raise HTTPException(422, f"invalid model {model!r}; must be one of {tuple(model_versions)}")
     with SessionLocal() as s:
+        lgbm_version = s.scalar(
+            select(ModelVersion).where(ModelVersion.name == model_versions[model][0])
+        )
+        if lgbm_version is None:
+            raise HTTPException(404, f"no scores for {model}; run ml/src/score_benchmark_maps.py")
         if year is None:
-            year = s.scalar(select(func.max(RiskCell.year)))
+            year = s.scalar(select(func.max(RiskCell.year)).where(
+                RiskCell.model_version == lgbm_version.id
+            ))
             if year is None:
                 raise HTTPException(404, "no risk data — run ml/src/predict.py")
-        n_year = s.scalar(select(func.count()).where(RiskCell.year == year))
+        n_year = s.scalar(select(func.count()).where(
+            RiskCell.year == year,
+            RiskCell.model_version == lgbm_version.id,
+        ))
         if not n_year:
             raise HTTPException(404, f"no risk data for year {year}")
         rows = s.scalars(
             select(RiskCell)
-            .where(RiskCell.year == year)
+            .where(RiskCell.year == year,
+                   RiskCell.model_version == lgbm_version.id)
             .order_by(RiskCell.risk_score.desc(), RiskCell.cell_id)
             .limit(limit)
         ).all()
     return {
         "year": year,
+        "model": model,
+        "factor_scope": model_versions[model][1],
         "cells": [
             HotspotCell(
                 cell_id=r.cell_id,
@@ -185,7 +237,7 @@ def hotspots(
 
 
 def _global_shap_summary() -> ShapSummary:
-    """Mean |SHAP| per feature over ALL scored cell-years (§5 /insights).
+    """Mean |SHAP| per feature over LightGBM's scored cell-years (§5 /insights).
 
     Streams shap_json straight from the DB (100 MB — never held in memory
     at once) and caches the aggregate for the process lifetime; the model
@@ -194,7 +246,10 @@ def _global_shap_summary() -> ShapSummary:
     sums: dict[str, float] = {}
     n = 0
     with SessionLocal() as s:
-        for (shap_json,) in s.execute(select(RiskCell.shap_json)):
+        lgbm_id = s.scalar(select(ModelVersion.id).where(ModelVersion.name == "lgbm_latest"))
+        for (shap_json,) in s.execute(
+            select(RiskCell.shap_json).where(RiskCell.model_version == lgbm_id)
+        ):
             if not shap_json:
                 continue
             for e in json.loads(shap_json):
@@ -210,13 +265,33 @@ def _global_shap_summary() -> ShapSummary:
 
 
 @router.get("/insights", response_model=InsightsResponse,
-           summary="Model comparison (null until Phase 6) + global SHAP")
-def insights() -> dict[str, Any]:
+           summary="Selected model feature influence + fixed held-out benchmark")
+def insights(
+    model: str = Query("lgbm", description="lgbm|logistic_regression|random_forest"),
+) -> dict[str, Any]:
     global _shap_summary_cache
-    if _shap_summary_cache is None:
-        _shap_summary_cache = _global_shap_summary()
+    model_versions = ("lgbm", "logistic_regression", "random_forest")
+    if model not in model_versions:
+        raise HTTPException(422, f"invalid model {model!r}; must be one of {model_versions}")
+    if model == "lgbm":
+        if _shap_summary_cache is None:
+            _shap_summary_cache = _global_shap_summary()
+        feature_summary = {
+            "method": "mean absolute SHAP contribution",
+            "n_cell_years": _shap_summary_cache.n_cell_years,
+            "values": _shap_summary_cache.mean_abs_shap,
+        }
+    else:
+        if not config.MODEL_FEATURE_SUMMARY_PATH.is_file():
+            raise HTTPException(404, "model feature summary missing; run ml/src/score_benchmark_maps.py")
+        feature_summary = json.loads(
+            config.MODEL_FEATURE_SUMMARY_PATH.read_text(encoding="utf-8")
+        )[model]
+    metrics = None
+    if config.METRICS_PATH.is_file():
+        metrics = json.loads(config.METRICS_PATH.read_text(encoding="utf-8"))
     return {
-        "comparison": None,  # Phase 6 ships LightGBM vs naive baseline
-        "shap_summary": _shap_summary_cache,
+        "comparison": metrics.get("evaluation") if metrics else None,
+        "feature_summary": feature_summary,
         "caveat": INSIGHTS_CAVEAT,
     }

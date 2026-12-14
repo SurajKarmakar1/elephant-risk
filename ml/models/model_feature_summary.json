@@ -1,0 +1,32 @@
+{
+  "logistic_regression": {
+    "method": "mean absolute standardized logistic contribution (log-odds)",
+    "n_cell_years": 145380,
+    "values": {
+      "dist_forest_km": 0.10026222264840276,
+      "dist_road_km": 1.646145693120502,
+      "dist_rail_km": 0.919094312026718,
+      "dist_water_km": 0.0648775057653729,
+      "dist_settlement_km": 0.2263266526467676,
+      "elev_m": 0.33627016586964886,
+      "slope_deg": 0.9201355222523571,
+      "forest_frac": 0.40328463088432054,
+      "past_conflict_density": 5.672028478372004
+    }
+  },
+  "random_forest": {
+    "method": "Random Forest impurity-based feature importance",
+    "n_cell_years": 145380,
+    "values": {
+      "dist_forest_km": 0.0328794283028482,
+      "dist_road_km": 0.07730264042847325,
+      "dist_rail_km": 0.1521287789373156,
+      "dist_water_km": 0.021618438068744143,
+      "dist_settlement_km": 0.02631051967916003,
+      "elev_m": 0.1068957716436841,
+      "slope_deg": 0.03433779578203011,
+      "forest_frac": 0.022735830310634933,
+      "past_conflict_density": 0.5257907968471096
+    }
+  }
+}

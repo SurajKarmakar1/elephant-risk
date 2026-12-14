@@ -37,6 +37,10 @@ DB_PATH = _path("ELEPHANT_DB_PATH", "data/elephant.db")
 MODEL_PATH = _path("ELEPHANT_MODEL_PATH", "ml/models/lgbm_latest.txt")
 TRAIN_SUMMARY_PATH = _path("ELEPHANT_TRAIN_SUMMARY",
                            "ml/models/train_summary.json")
+METRICS_PATH = _path("ELEPHANT_METRICS_PATH", "ml/models/metrics_latest.json")
+MODEL_FEATURE_SUMMARY_PATH = _path(
+    "ELEPHANT_MODEL_FEATURE_SUMMARY", "ml/models/model_feature_summary.json"
+)
 PREDICTIONS_DIR = _path("ELEPHANT_PREDICTIONS_DIR", "data/predictions")
 # tests only: the §7 parity test compares against the pipeline's parquet
 PROCESSED_DIR = _path("ELEPHANT_DATA_DIR", "data") / "processed"

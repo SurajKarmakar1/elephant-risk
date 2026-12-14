@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-14",
+  "scikit_learn_version": "1.10.0",
+  "seed": 42,
+  "features": [
+    "dist_forest_km",
+    "dist_road_km",
+    "dist_rail_km",
+    "dist_water_km",
+    "dist_settlement_km",
+    "elev_m",
+    "slope_deg",
+    "forest_frac",
+    "past_conflict_density"
+  ],
+  "training_years": [
+    2004,
+    2005,
+    2006,
+    2007,
+    2008,
+    2009,
+    2010,
+    2019,
+    2020,
+    2021
+  ],
+  "validation_years": [
+    2022
+  ],
+  "test_years": [
+    2023
+  ],
+  "training_rows": 2574,
+  "models": {
+    "logistic_regression": {
+      "type": "StandardScaler + LogisticRegression",
+      "C": 1.0,
+      "max_iter": 2000,
+      "train_metrics_in_sample": {
+        "pr_auc": 0.9826132260089043,
+        "roc_auc": 0.9791622518895245,
+        "recall_at_top10pct": 0.20046620046620048,
+        "top10_effective_share": 0.10023310023310024
+      },
+      "validation_metrics_2022": {
+        "pr_auc": 0.9976982632349864,
+        "roc_auc": 0.9968399885090491,
+        "recall_at_top10pct": 0.4322033898305085,
+        "top10_effective_share": 0.21610169491525424
+      }
+    },
+    "random_forest": {
+      "type": "RandomForestClassifier",
+      "n_estimators": 500,
+      "max_features": "sqrt",
+      "min_samples_leaf": 2,
+      "class_weight": "balanced",
+      "train_metrics_in_sample": {
+        "pr_auc": 0.9999018368454958,
+        "roc_auc": 0.999902799436599,
+        "recall_at_top10pct": 0.39083139083139085,
+        "top10_effective_share": 0.19541569541569542
+      },
+      "validation_metrics_2022": {
+        "pr_auc": 0.9991590115150731,
+        "roc_auc": 0.9990663602413099,
+        "recall_at_top10pct": 0.559322033898305,
+        "top10_effective_share": 0.2796610169491525
+      }
+    }
+  }
+}

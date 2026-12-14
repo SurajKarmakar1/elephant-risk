@@ -34,8 +34,9 @@ dependency fails to install on 3.14, pin the newest working version and record i
 - SQLite (Python stdlib driver) + SQLAlchemy; geometry stored as GeoJSON text (EPSG:4326)
 - GeoPandas, Rasterio, H3 v4 (default resolution **8**, ≈0.74 km² hex — closest H3 level
   to the audit's 1 km² target; hex ≠ square, so this deviation is documented in README)
-- LightGBM (core model) — the ONLY model; the TabPFN comparison model was
-  dropped from scope on 2026-12-12 (uninstalled; do not re-add)
+- LightGBM (core model) + Logistic Regression and Random Forest benchmark
+  comparators (Phase 6); the TabPFN comparison model was dropped from scope
+  on 2026-12-12 (uninstalled; do not re-add)
 - SHAP (explainability), MLflow (tracking)
 - Next.js 16 + TypeScript + TailwindCSS 4, MapLibre GL JS, Recharts
 
@@ -282,7 +283,7 @@ past environments.
 | GET | `/explain/{cell_id}?year=` | SHAP factor list `[{feature, value, contribution}]` |
 | GET | `/conflicts?year_from=&year_to=` | GeoJSON of historical conflict points |
 | GET | `/hotspots?year=&limit=` | Top-N cells sorted by risk_score |
-| GET | `/insights` | Model-comparison + global SHAP summary JSON (`comparison` is `null` until Phase 6) |
+| GET | `/insights` | Held-out benchmark metrics + global SHAP summary JSON (`comparison` is `null` only before metrics are generated) |
 
 CORS: allow `http://localhost:3000`. Errors: JSON `{detail}` with proper status codes.
 `/predict` resolves the containing cell via `h3.latlng_to_cell(lat, lon, RES)` in pure
@@ -536,7 +537,7 @@ Swagger docs at `/docs` show correct schemas.
   (default cell's latest year, unknown cell 404, gap-year 404);
   /conflicts?year_from=&year_to= (range 422); /hotspots?year=&limit=
   (score desc, limit 1..1000, unknown year 404); /insights (comparison
-  null until Phase 6 + cached global SHAP over 145,380 rows);
+  benchmark metrics from `metrics_latest.json` + cached global SHAP over 145,380 rows);
   CORS=FRONTEND_ORIGIN; errors JSON {detail}
 - [x] `backend/tests/test_api.py` ................. DONE 2026-12-13:
   30 tests — every endpoint; invalid lat/lon/year 422 (5 parametrized),
@@ -554,12 +555,12 @@ Swagger docs at `/docs` show correct schemas.
   past_conflict_density mean|SHAP| 1.28 dominant/bad lat 422); full suite
   38/38 (6 ml + 32 backend); cross-import grep empty; no pyproj
 
-### Phase 5 — Frontend Dashboard
+### Phase 5 — Frontend Dashboard (COMPLETE)
 Tasks: build inside the existing `frontend_hec` (read `node_modules/next/dist/docs/`
-first — Next 16 conventions differ): pages `/` (stats cards + links), `/map`,
-`/hotspots` (table from `/hotspots`), `/insights` (until Phase 6 lands), plus a visible
-"relative priority, not a calibrated probability / not a live elephant location"
-disclaimer.
+first — Next 16 conventions differ): one analytical dashboard route combining summary
+metrics, an interactive risk map, a ranked hotspot table, and model insights. Use concise
+labels and explicit risk-level colors; keep detailed interpretation limits in the README
+rather than repeating a dashboard disclaimer.
 
 **`/map` specification:**
 - Basemap: **OpenFreeMap style** (no API key) — **verify the style URL at
@@ -624,15 +625,46 @@ disclaimer.
   16.5.1, Cache Components); browser-verified against live backend
   (risk-map 12,115 features / conflicts 5,096 / hotspots / insights
   render; year + level filters + conflict toggle + cell click all work)
+- [x] analytical UI finish + audit .............. DONE 2026-12-14:
+  removed repeated disclaimer and non-analytical card/chart copy; established
+  distinct heading, metric, body, and label sizes; priority table uses shared
+  shadcn components; risk badges are green/yellow/orange/red for low through
+  critical; final `npm.cmd run lint` and production `next build` pass; `/`
+  statically prerendered
 
-### Phase 6 — Spatial Diagnostics & Insights
-Tasks: descriptive-only spatial diagnostics (KDE with a sane bandwidth — the audit
-flagged 0.01 rad ≈ 63.7 km as far too broad — Getis–Ord Gi*, annual grid recurrence)
-clearly separated from model outputs; model-comparison chart data (LightGBM vs the
-Phase 2 naive hotspot baseline) via `/insights`; frontend `/insights` page with
-Recharts bar charts (PR-AUC, recall@top-k per model) + global SHAP summary.
-**Done when:** comparison table (LightGBM vs naive baseline) in README with honest
-verdict; insights page renders.
+### Phase 6 — Model Benchmark & Insights
+Completed 2026-12-14. Kept the original LightGBM and naive past-conflict
+baseline, then added standardized Logistic Regression and a fixed 500-tree
+Random Forest. All models use the same nine features and training years
+(2004–2010, 2019–2021); validation is 2022 and the 2023 test rows remain
+untouched until evaluation. The trained estimators and metadata are saved under
+`ml/models/benchmark_models.joblib` and `benchmark_summary.json`; all held-out
+metrics and paired bootstrap intervals are in `metrics_latest.json`.
+`/insights` now serves this benchmark, and the final dashboard section displays
+PR-AUC, ROC-AUC, and recall in the top 10% for each method and held-out year.
+`score_benchmark_maps.py` additionally saves 145,380 full-grid cell-year scores
+per comparator model to SQLite and as year-specific GeoJSON exports. The map
+API filters by model version, and the frontend selector switches among
+LightGBM, Logistic Regression, and Random Forest for each of the 12 observed
+years. Per-cell SHAP remains specific to LightGBM.
+The shared dashboard model selection also updates the overview, priority
+table, and selected-model feature influence. Logistic Regression table factors
+are cell-specific standardized log-odds contributions; Random Forest table
+factors are explicitly labeled global feature importances. The benchmark
+remains a fixed comparison of all methods.
+
+Results: on the 2023 test split, PR-AUC was 0.9950 (LightGBM), 0.9958
+(Logistic Regression), 0.9955 (Random Forest), and 0.9917 (baseline). Each
+model’s paired 95% PR-AUC difference interval versus baseline includes zero,
+so this does not show a significant overall ranking improvement. Recall in
+the top 10% was 28.4%, 59.7%, 49.3%, and 20.9%, respectively. These are
+presence-background ranking metrics, not real-world accuracy; background
+cells are sampled and are not verified negatives.
+
+**Done when:** all models are trained on the identical time split; untouched
+test metrics and paired intervals are saved; full-grid scores for every
+observed year are saved; API and dashboard show benchmarks and selectable
+model maps with the sampling caveat.
 
 ### Phase 7 — Polish & Report Assets
 Tasks: README (setup, run, architecture diagram, results, data-audit summary,
@@ -675,7 +707,7 @@ the SQLite file is regenerated by `predict.py`).
 - [ ] Background cells never described as verified negatives, in code or UI
 - [ ] Year gap (2011–2018), source shift, and provisional boundary disclosed in README
 - [ ] Every metric quoted in README traces to an MLflow run
-- [ ] UI wording says "risk / priority", never "attack prediction"; disclaimer present
+- [x] UI labels outputs as relative risk / priority; detailed limitations remain in README
 
 ---
 

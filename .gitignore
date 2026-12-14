@@ -6,7 +6,6 @@ dist/
 .env
 !.env.example
 .env*.local
-data/
 mlruns/
 npm-debug.log*
 .DS_Store
@@ -15,4 +14,4 @@ Thumbs.db
 __pycache__/
 *.pyc
 .pytest_cache/
-
+data/

@@ -345,6 +345,23 @@ def build_report(
         "rankings for field priority*, not calibrated attack probabilities; data is "
         "presence-only (reported incidents, no verified conflict-free cells).")
     add("")
+    add("## 8. Frontend phase audit — 2026-12-14")
+    add("")
+    add("This implementation check is separate from the Phase 0 dataset facts above.")
+    add("")
+    add("- **Phase status:** Phase 5 frontend complete. One `/` route combines overview "
+        "metrics, a MapLibre risk map, a ranked hotspot table, and SHAP insights.")
+    add("- **Lint:** `npm.cmd run lint` — PASS.")
+    add("- **Production build:** `next build` — PASS; TypeScript completed and `/` was "
+        "statically prerendered.")
+    add("- **Current UI:** component-level Tailwind styling, shared shadcn select/table, "
+        "responsive map/details panel, differentiated typography, and green/yellow/"
+        "orange/red low-to-critical badges.")
+    add("- **Copy:** repeated disclaimer and non-analytical card/chart prose removed; "
+        "full data and interpretation limits remain in the project README.")
+    add("- **Audit boundary:** lint and production compilation were verified; no live-"
+        "backend browser smoke test was repeated in this pass.")
+    add("")
     return "\n".join(lines)
 
 

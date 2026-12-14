@@ -15,17 +15,18 @@ is a section: Overview → Risk map → Priority cells → Model insights.
 ## Layout
 
 ```text
-app/page.tsx              # composes the four sections + footer
+app/page.tsx              # composes the four analytical sections
 app/layout.tsx            # metadata + Geist font
-app/globals.css           # Tailwind 4 entry + B&W theme (risk colors excepted)
+app/globals.css           # Tailwind 4 imports + document defaults
 app/components/
-  AppShell.tsx            # PageHeading / Disclaimer / LoadingBlock / ErrorBlock
+  AppShell.tsx            # PageHeading / LoadingBlock / ErrorBlock
   OverviewSection.tsx     # stats cards + model snapshot (GET /risk-map, /insights)
   HotspotsSection.tsx     # top-100 table (GET /hotspots?year=&limit=100)
   InsightsSection.tsx     # Recharts global mean |SHAP| bars (GET /insights)
 app/map/view.tsx          # the risk map (MapLibre GL, client-only)
 lib/api.ts                # typed fetch helpers for the 7 §5 endpoints
 lib/riskColors.ts         # GENERATED — mirrors ml/src/config.py, do not edit
+lib/riskBadgeClasses.ts   # UI badge colors by risk level
 public/maplibre-gl-worker.mjs   # vendored worker (see "Map notes")
 public/offline-style.json       # offline basemap fallback (style spec v8)
 ```
@@ -51,12 +52,17 @@ public/offline-style.json       # offline basemap fallback (style spec v8)
 
 ## Styling
 
-Black and white everywhere **except risk indicators**: risk-level badges,
-the HIGH + CRITICAL badge/progress, map hexagon fills, legend swatches and
-hotspot score bars keep their `RISK_COLORS` values.
+Component styling uses Tailwind utilities with distinct sizes for headings,
+metrics, body/table text, and compact labels. Risk badges use green (low),
+yellow (moderate), orange (high), and red (critical); map fills use `RISK_COLORS`.
 
-## Framing rule (non-negotiable)
+## Interpretation
 
-UI wording is always *risk score / risk level / priority* — never "prediction
-of attack". Scores are relative rankings for field verification, not
-calibrated probabilities, and never a live elephant location.
+The UI labels outputs as relative risk and priority scores. They are not
+calibrated probabilities or live elephant locations; see the project README
+for full data and interpretation limits.
+
+## Status
+
+Phase 5 is complete. `npm.cmd run lint` and `next build` pass; the app builds as
+a single statically prerendered route at `/`.

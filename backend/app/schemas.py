@@ -76,6 +76,8 @@ class HotspotCell(BaseModel):
 
 class HotspotsResponse(BaseModel):
     year: int
+    model: str = "lgbm"
+    factor_scope: str = "cell_contribution"
     cells: list[HotspotCell]
 
 
@@ -86,8 +88,8 @@ class ShapSummary(BaseModel):
 
 
 class InsightsResponse(BaseModel):
-    """``comparison`` stays null until Phase 6 ships the baseline chart."""
+    """Selected model feature summary and fixed held-out benchmark."""
 
     comparison: dict[str, Any] | None
-    shap_summary: ShapSummary
+    feature_summary: dict[str, Any]
     caveat: str
