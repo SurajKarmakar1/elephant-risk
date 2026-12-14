@@ -36,7 +36,7 @@ export default function MapDashboard() {
     if (!map.getLayer("risk-fill")) map.addLayer({ id: "risk-fill", type: "fill", source: "risk", paint: { "fill-color": ["match", ["get", "risk_level"], "low", RISK_COLORS.low, "moderate", RISK_COLORS.moderate, "high", RISK_COLORS.high, "critical", RISK_COLORS.critical, "#94a3b8"], "fill-opacity": 0.48 } });
     if (!map.getLayer("risk-outline")) map.addLayer({ id: "risk-outline", type: "line", source: "risk", paint: { "line-color": "#fffdf8", "line-width": 0.75, "line-opacity": 0.68 } });
     if (!map.getSource("conflicts")) map.addSource("conflicts", { type: "geojson", data: conflictsRef.current ?? { type: "FeatureCollection", features: [] } });
-    if (!map.getLayer("conflict-points")) map.addLayer({ id: "conflict-points", type: "circle", source: "conflicts", layout: { visibility: showConflictsRef.current ? "visible" : "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 4], "circle-color": "#183c32", "circle-stroke-color": "#fffdf8", "circle-stroke-width": 1, "circle-opacity": 0.82 } });
+    if (!map.getLayer("conflict-points")) map.addLayer({ id: "conflict-points", type: "circle", source: "conflicts", layout: { visibility: showConflictsRef.current ? "visible" : "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 4], "circle-color": "#111111", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1, "circle-opacity": 0.82 } });
     layersReady.current = true;
     if (!interactionsReady.current) {
       map.on("click", "risk-fill", (event) => {

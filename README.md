@@ -134,9 +134,12 @@ files (`ml/models/`), GeoJSON (`data/predictions/`) and the SQLite DB
 
 Phases per `Agent.md` §6: **Phase 0 (audit & governance), Phase 1 (grid,
 features, labels, splits), Phase 2 (baseline model + naive hotspot baseline),
-Phase 3 (prediction pipeline) and Phase 4 (backend API — all 7 §5 endpoints,
-parity-tested fallback, Swagger at `/docs`) complete** · Phase 5 frontend
-dashboard complete (build + lint green, all four pages verified in browser) ·
+Phase 3 (prediction pipeline), Phase 4 (backend API — all 7 §5 endpoints,
+parity-tested fallback, Swagger at `/docs`) and Phase 5 (frontend) complete** ·
+Phase 5 is a single-page dashboard in `frontend_hec/` — no sidebar, no
+navbar; Overview + risk map + priority-cell table + insights stacked on `/`,
+black-and-white styling except colored risk indicators, offline map fallback
+included; build + lint green ·
 Phase 6 next (model-comparison data still pending from the backend) ·
 Phase 7 final report assets and cleanup remain.
 

@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# frontend_hec — single-page HEC risk dashboard
 
-## Getting Started
+Next.js 16 (App Router, Turbopack + Tailwind 4) frontend for the elephant-risk
+project. **One page only** (`app/page.tsx`) — no sidebar, no navbar; everything
+is a section: Overview → Risk map → Priority cells → Model insights.
 
-First, run the development server:
+## Run
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+# from the repo root — backend first, then frontend
+.\run_backend.ps1      # FastAPI on http://localhost:8000
+.\run_frontend.ps1     # Next.js on http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Layout
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```text
+app/page.tsx              # composes the four sections + footer
+app/layout.tsx            # metadata + Geist font
+app/globals.css           # Tailwind 4 entry + B&W theme (risk colors excepted)
+app/components/
+  AppShell.tsx            # PageHeading / Disclaimer / LoadingBlock / ErrorBlock
+  OverviewSection.tsx     # stats cards + model snapshot (GET /risk-map, /insights)
+  HotspotsSection.tsx     # top-100 table (GET /hotspots?year=&limit=100)
+  InsightsSection.tsx     # Recharts global mean |SHAP| bars (GET /insights)
+app/map/view.tsx          # the risk map (MapLibre GL, client-only)
+lib/api.ts                # typed fetch helpers for the 7 §5 endpoints
+lib/riskColors.ts         # GENERATED — mirrors ml/src/config.py, do not edit
+public/maplibre-gl-worker.mjs   # vendored worker (see "Map notes")
+public/offline-style.json       # offline basemap fallback (style spec v8)
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`lib/riskColors.ts` is generated and drift-checked by
+`python ml/src/gen_risk_colors.py --check` (guarded by
+`backend/tests/test_risk_colors_contract.py`) — never edit it by hand.
 
-## Learn More
+## Map notes
 
-To learn more about Next.js, take a look at the following resources:
+- Basemap: OpenFreeMap `liberty` style (no API key), verified at
+  implementation time. If it does not load, `public/offline-style.json`
+  (single background layer) is used so risk/conflict GeoJSON still renders
+  fully offline.
+- **MapLibre worker:** the bundler rewrites maplibre's default worker URL to
+  a path served as text/html, which breaks the map ("Worker failed to load").
+  The fix is `setWorkerUrl("/maplibre-gl-worker.mjs")` + the vendored file in
+  `public/` — keep both.
+- Risk layer: fill by `risk_level` via the generated `RISK_FILL_MATCH`
+  expression + a separate hex-outline line layer.
+- Year changes call `source.setData()` only — the map is never rebuilt.
+- Clicking a hexagon opens the cell panel with the score and SHAP factors.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Styling
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Black and white everywhere **except risk indicators**: risk-level badges,
+the HIGH + CRITICAL badge/progress, map hexagon fills, legend swatches and
+hotspot score bars keep their `RISK_COLORS` values.
 
-## Deploy on Vercel
+## Framing rule (non-negotiable)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+UI wording is always *risk score / risk level / priority* — never "prediction
+of attack". Scores are relative rankings for field verification, not
+calibrated probabilities, and never a live elephant location.
